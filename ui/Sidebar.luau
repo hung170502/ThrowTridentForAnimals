@@ -10,7 +10,8 @@ local FALLBACK_IDS = {
 	event = "rbxassetid://72669221096319",
 	player = "rbxassetid://114567720540659",
 	players = "rbxassetid://114567720540659",
-	system = "rbxassetid://75780544616650",
+	settings = "rbxassetid://106205298246017",
+	system = "rbxassetid://106205298246017",
 	sliders = "rbxassetid://75780544616650",
 	ui_color = "rbxassetid://127369887384101",
 	default_icon = "rbxassetid://112330254035751",
@@ -34,10 +35,12 @@ local KEY_ALIASES = {
 	["players"] = "players",
 	["nguoi choi"] = "players",
 	["người chơi"] = "players",
-	["system"] = "sliders",
+	["settings"] = "settings",
+	["setting"] = "settings",
+	["system"] = "settings",
+	["he thong"] = "settings",
+	["hệ thống"] = "settings",
 	["sliders"] = "sliders",
-	["he thong"] = "sliders",
-	["hệ thống"] = "sliders",
 	["giao dien"] = "sliders",
 	["giao diện"] = "sliders",
 }
@@ -69,7 +72,10 @@ local function resolveSidebarIconKey(rawKey: any, titleHint: any?): string
 			if string.find(upper, "TR", 1, true) or string.find(upper, "EGG", 1, true) then
 				return "egg"
 			end
-			if string.find(upper, "TH", 1, true) or string.find(upper, "SYSTEM", 1, true) or string.find(upper, "GIAO DI", 1, true) then
+			if string.find(upper, "TH", 1, true) or string.find(upper, "SYSTEM", 1, true) or string.find(upper, "SETTING", 1, true) then
+				return "settings"
+			end
+			if string.find(upper, "GIAO DI", 1, true) then
 				return "sliders"
 			end
 		end
@@ -137,6 +143,7 @@ function Sidebar.new(navScroll, contentScroll, iconsMod)
 		routePages = {},
 		navButtons = {},
 		subTabRows = {},
+		expandedGroups = {},
 		zigZagNodes = {},
 		lastLineCol = nil,
 		drawToken = 0,
@@ -370,10 +377,13 @@ function Sidebar.new(navScroll, contentScroll, iconsMod)
 	end
 
 	function self.createSubNavItem(routeId: string, labelText: string, parentGroup: string, order: number, xOffset: number, _extraOffset: number?)
+		local isExpanded = (self.expandedGroups[parentGroup] ~= false)
+
 		local row = Instance.new("Frame")
 		row.LayoutOrder = order
 		row.Size = UDim2.new(1, 0, 0, 28)
 		row.BackgroundTransparency = 1
+		row.Visible = isExpanded
 		row.ZIndex = 3
 		row.Parent = navScroll
 
@@ -430,6 +440,43 @@ function Sidebar.new(navScroll, contentScroll, iconsMod)
 		table.insert(self.subTabRows, { row = row, parentGroup = parentGroup, routeId = routeId })
 
 		return hitBtn
+	end
+
+	function self.setGroupExpanded(parentGroup: string, isExpanded: boolean)
+		local expandedBool = (isExpanded == true)
+		self.expandedGroups[parentGroup] = expandedBool
+
+		for _, entry in ipairs(self.subTabRows) do
+			if entry.parentGroup == parentGroup and entry.row then
+				entry.row.Visible = expandedBool
+			end
+		end
+
+		local parentNav = self.navButtons[parentGroup]
+		if parentNav and parentNav.arrow and parentNav.arrow.Text ~= "" then
+			parentNav.arrow.Text = expandedBool and "v" or ">"
+		end
+
+		if self.lastLineCol then
+			self.connectZigZagLines(self.lastLineCol)
+		end
+	end
+
+	function self.collapseOtherGroups(keepGroup: string?)
+		local seenGroups = {}
+		for _, entry in ipairs(self.subTabRows) do
+			local g = entry.parentGroup
+			if g and g ~= keepGroup and not seenGroups[g] then
+				seenGroups[g] = true
+				self.setGroupExpanded(g, false)
+			end
+		end
+	end
+
+	function self.toggleGroup(parentGroup: string)
+		local cur = (self.expandedGroups[parentGroup] ~= false)
+		self.setGroupExpanded(parentGroup, not cur)
+		return not cur
 	end
 
 	return self

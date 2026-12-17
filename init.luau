@@ -86,30 +86,38 @@ local SidebarMod = loadModule("ui/Sidebar.luau")
 local TrainTab = loadModule("tabs/TrainTab.luau")
 local SystemTab = loadModule("tabs/SystemTab.luau")
 local UITab = loadModule("tabs/UITab.luau")
+local okPlayerTab, PlayerTab = pcall(loadModule, "tabs/customers/PlayerTab.luau")
+if not okPlayerTab then
+	PlayerTab = nil
+end
 
 local function __safeWindowNew(pg, st)
-    local mod = WindowMod or rawget(_G, "WindowMod")
-    if type(mod) == "table" and type(mod.new) == "function" then
-        return mod.new(pg, st)
-    end
-    return { mainFrame = nil, navScroll = nil, contentScroll = nil }
+	local mod = WindowMod or rawget(_G, "WindowMod")
+	if type(mod) == "table" and type(mod.new) == "function" then
+		return mod.new(pg, st)
+	end
+	return { mainFrame = nil, navScroll = nil, contentScroll = nil }
 end
 
 local function __safeSidebarNew(navScroll, contentScroll)
-    local mod = SidebarMod or rawget(_G, "SidebarMod")
-    if type(mod) == "table" and type(mod.new) == "function" then
-        return mod.new(navScroll, contentScroll)
-    end
-    return {
-        createRoutePage = function()
-            local f = Instance.new("Frame")
-            f.BackgroundTransparency = 1
-            f.Size = UDim2.fromScale(1, 1)
-            return f
-        end,
-        connectZigZagLines = function() end,
-    }
+	local mod = SidebarMod or rawget(_G, "SidebarMod")
+	if type(mod) == "table" and type(mod.new) == "function" then
+		return mod.new(navScroll, contentScroll)
+	end
+	return {
+		createRoutePage = function()
+			local f = Instance.new("Frame")
+			f.BackgroundTransparency = 1
+			f.Size = UDim2.fromScale(1, 1)
+			return f
+		end,
+		connectZigZagLines = function() end,
+		setGroupExpanded = function() end,
+		collapseOtherGroups = function() end,
+		toggleGroup = function() return true end,
+	}
 end
+
 local state = StateMod.state
 local _, _, applyDimGame = ThemeMod.createDimOverlay(playerGui, state)
 local automation = AutomationMod.new(localPlayer, playerGui, remotes)
@@ -128,21 +136,31 @@ local playerPage = sidebar.createRoutePage("Player")
 local sysPage = sidebar.createRoutePage("System")
 local uiPage = sidebar.createRoutePage("UI")
 
--- Sidebar: 6 tab chính + 5 sub-tab zic-zac dưới Hệ thống
+-- Sidebar: tab chính + sub-tab zig-zag cho Người chơi và Hệ thống
 local homeBtn = sidebar.createMainNavItem("Home", "Nhà", "home", 1, false)
 local stealBtn = sidebar.createMainNavItem("Steal", "Trộm", "egg", 2, false)
 local farmBtn = sidebar.createMainNavItem("Farm", "Farm", "farm", 3, false)
 local eventsBtn = sidebar.createMainNavItem("Events", "Sự kiện", "event", 4, false)
-local playerBtn = sidebar.createMainNavItem("Player", "Người chơi", "player", 5, false)
-local sysBtn = sidebar.createMainNavItem("System", "Hệ thống", "system", 6, true)
 
-local serverSubBtn = sidebar.createSubNavItem("Server", "Server", "System", 7, 16, 48)
-local webhookSubBtn = sidebar.createSubNavItem("Webhook", "Webhook", "System", 8, 28, 48)
-local optimizeSubBtn = sidebar.createSubNavItem("Optimize", "Tối ưu", "System", 9, 16, 48)
-local uiSubBtn = sidebar.createSubNavItem("UI", "Giao diện", "System", 10, 28, 48)
-local configSubBtn = sidebar.createSubNavItem("Config", "Cấu hình", "System", 11, 16, 48)
+local playerBtn = sidebar.createMainNavItem("Player", "Người chơi", "player", 5, true)
+local espSubBtn = sidebar.createSubNavItem("PlayerESP", "ESP", "Player", 6, 16, 48)
+local moveSubBtn = sidebar.createSubNavItem("PlayerMove", "Di chuyển", "Player", 7, 28, 48)
+local combatSubBtn = sidebar.createSubNavItem("PlayerCombat", "Chiến đấu", "Player", 8, 16, 48)
 
-local trainRefs, systemRefs, uiRefs
+local sysBtn = sidebar.createMainNavItem("System", "Hệ thống", "settings", 9, true)
+local serverSubBtn = sidebar.createSubNavItem("Server", "Server", "System", 10, 16, 48)
+local webhookSubBtn = sidebar.createSubNavItem("Webhook", "Webhook", "System", 11, 28, 48)
+local optimizeSubBtn = sidebar.createSubNavItem("Optimize", "Tối ưu", "System", 12, 16, 48)
+local uiSubBtn = sidebar.createSubNavItem("UI", "Giao diện", "System", 13, 28, 48)
+local configSubBtn = sidebar.createSubNavItem("Config", "Cấu hình", "System", 14, 16, 48)
+
+-- Mặc định mở System và thu gọn Player; khi nhấn Người chơi sẽ đảo lại
+if type(sidebar.setGroupExpanded) == "function" then
+	sidebar.setGroupExpanded("Player", false)
+	sidebar.setGroupExpanded("System", true)
+end
+
+local trainRefs, systemRefs, uiRefs, playerRefs
 local isProgrammaticScroll = false
 
 local function applyNavSelectionStyles(pal)
@@ -176,103 +194,103 @@ local function applyNavSelectionStyles(pal)
 end
 
 local function shiftTone(col: Color3, tone: number): Color3
-    if typeof(col) ~= "Color3" or type(tone) ~= "number" or tone == 0 then
-        return col
-    end
-    local h, s, v = col:ToHSV()
-    local shiftedH = (h + (tone / 100) * 0.45) % 1
-    if shiftedH < 0 then
-        shiftedH += 1
-    end
-    return Color3.fromHSV(shiftedH, s, v)
+	if typeof(col) ~= "Color3" or type(tone) ~= "number" or tone == 0 then
+		return col
+	end
+	local h, s, v = col:ToHSV()
+	local shiftedH = (h + (tone / 100) * 0.45) % 1
+	if shiftedH < 0 then
+		shiftedH += 1
+	end
+	return Color3.fromHSV(shiftedH, s, v)
 end
 
-
 local DEFAULT_PALETTE = {
-    Accent = Color3.fromRGB(115, 125, 245),
-    BgMain = Color3.fromRGB(20, 22, 34),
-    BgSidebar = Color3.fromRGB(16, 18, 28),
-    BgCard = Color3.fromRGB(28, 31, 46),
-    BgControl = Color3.fromRGB(38, 42, 62),
-    Line = Color3.fromRGB(54, 60, 86),
-    Text = Color3.fromRGB(238, 241, 255),
-    Muted = Color3.fromRGB(152, 160, 192),
+	Accent = Color3.fromRGB(115, 125, 245),
+	BgMain = Color3.fromRGB(20, 22, 34),
+	BgSidebar = Color3.fromRGB(16, 18, 28),
+	BgCard = Color3.fromRGB(28, 31, 46),
+	BgControl = Color3.fromRGB(38, 42, 62),
+	Line = Color3.fromRGB(54, 60, 86),
+	Text = Color3.fromRGB(238, 241, 255),
+	Muted = Color3.fromRGB(152, 160, 192),
 }
 
 local function resolveBasePalette(state, themeModule)
-    local mod = themeModule or ThemeMod or Theme
-    if type(mod) == "table" and type(mod.getActivePalette) == "function" then
-        local ok, pal = pcall(mod.getActivePalette, state)
-        if ok and type(pal) == "table" then
-            return pal
-        end
-    elseif type(mod) == "table" and type(mod.Palettes) == "table" then
-        local idx = (type(state) == "table" and tonumber(state.paletteIndex)) or 1
-        return mod.Palettes[idx] or mod.Palettes[1] or DEFAULT_PALETTE
-    end
-    return DEFAULT_PALETTE
+	local mod = themeModule or ThemeMod
+	if type(mod) == "table" and type(mod.getActivePalette) == "function" then
+		local ok, pal = pcall(mod.getActivePalette, state)
+		if ok and type(pal) == "table" then
+			return pal
+		end
+	elseif type(mod) == "table" and type(mod.Palettes) == "table" then
+		local idx = (type(state) == "table" and tonumber(state.paletteIndex)) or 1
+		return mod.Palettes[idx] or mod.Palettes[1] or DEFAULT_PALETTE
+	end
+	return DEFAULT_PALETTE
 end
 
 local function adjustTone(col: Color3, tone: number, surfaceFactor: number?): Color3
-    if typeof(col) ~= "Color3" or type(tone) ~= "number" or tone == 0 then
-        return col
-    end
-    local h, s, v = col:ToHSV()
-    local t = math.clamp(tone, -100, 100) / 100
-    local factor = surfaceFactor or 1
+	if typeof(col) ~= "Color3" or type(tone) ~= "number" or tone == 0 then
+		return col
+	end
+	local h, s, v = col:ToHSV()
+	local t = math.clamp(tone, -100, 100) / 100
+	local factor = surfaceFactor or 1
 
-    if t < 0 then
-        local amt = (-t) * factor
-        return Color3.fromHSV(
-            h,
-            math.clamp(s + amt * 0.16, 0, 1),
-            math.clamp(v * (1 - amt * 0.35), 0.10, 1)
-        )
-    else
-        local amt = t * factor
-        return Color3.fromHSV(
-            h,
-            math.clamp(s * (1 - amt * 0.18), 0.14, 1),
-            math.clamp(v + (1 - v) * (amt * 0.42), 0, 0.90)
-        )
-    end
+	if t < 0 then
+		local amt = (-t) * factor
+		return Color3.fromHSV(
+			h,
+			math.clamp(s + amt * 0.16, 0, 1),
+			math.clamp(v * (1 - amt * 0.35), 0.10, 1)
+		)
+	else
+		local amt = t * factor
+		return Color3.fromHSV(
+			h,
+			math.clamp(s * (1 - amt * 0.18), 0.14, 1),
+			math.clamp(v + (1 - v) * (amt * 0.42), 0, 0.90)
+		)
+	end
 end
 
 local function getTonedPalette(state, themeModule)
-    local base = resolveBasePalette(state, themeModule)
-    local tone = (type(state) == "table" and tonumber(state.hueTone)) or 0
-    if tone == 0 or type(base) ~= "table" then
-        return base
-    end
+	local base = resolveBasePalette(state, themeModule)
+	local tone = (type(state) == "table" and tonumber(state.hueTone)) or 0
+	if tone == 0 or type(base) ~= "table" then
+		return base
+	end
 
-    local out = table.clone(base)
-    if out.Accent then out.Accent = adjustTone(out.Accent, tone, 1.0) end
-    if out.BgMain then out.BgMain = adjustTone(out.BgMain, tone, 0.75) end
-    if out.BgSidebar then out.BgSidebar = adjustTone(out.BgSidebar, tone, 0.75) end
-    if out.BgCard then out.BgCard = adjustTone(out.BgCard, tone, 0.75) end
-    if out.BgControl then out.BgControl = adjustTone(out.BgControl, tone, 0.75) end
-    if out.Line then out.Line = adjustTone(out.Line, tone, 0.65) end
-    return out
+	local out = table.clone(base)
+	if out.Accent then out.Accent = adjustTone(out.Accent, tone, 1.0) end
+	if out.BgMain then out.BgMain = adjustTone(out.BgMain, tone, 0.75) end
+	if out.BgSidebar then out.BgSidebar = adjustTone(out.BgSidebar, tone, 0.75) end
+	if out.BgCard then out.BgCard = adjustTone(out.BgCard, tone, 0.75) end
+	if out.BgControl then out.BgControl = adjustTone(out.BgControl, tone, 0.75) end
+	if out.Line then out.Line = adjustTone(out.Line, tone, 0.65) end
+	return out
 end
 
 local function __setUiVisible(visible: boolean)
-    pcall(function()
-        local w = rawget(_G, "window") or window
-        if type(w) == "table" then
-            if typeof(w.mainFrame) == "Instance" then
-                w.mainFrame.Visible = visible
-            end
-            if typeof(w.screenGui) == "Instance" then
-                w.screenGui.Enabled = visible
-            elseif typeof(w.mainFrame) == "Instance" then
-                local sg = w.mainFrame:FindFirstAncestorOfClass("ScreenGui")
-                if sg then
-                    sg.Enabled = visible
-                end
-            end
-        end
-    end)
+	pcall(function()
+		local w = rawget(_G, "window") or window
+		if type(w) == "table" then
+			if typeof(w.mainFrame) == "Instance" then
+				w.mainFrame.Visible = visible
+			end
+			if typeof(w.screenGui) == "Instance" then
+				w.screenGui.Enabled = visible
+			elseif typeof(w.mainFrame) == "Instance" then
+				local sg = w.mainFrame:FindFirstAncestorOfClass("ScreenGui")
+				if sg then
+					sg.Enabled = visible
+				end
+			end
+		end
+	end)
 end
+
 local function applyAllStyles()
 	local pal = getTonedPalette(state, ThemeMod)
 	local transp = math.clamp((100 - state.opacityPercent) / 100, 0, 0.55)
@@ -337,6 +355,10 @@ local function applyAllStyles()
 		end
 	end
 
+	if playerRefs and playerRefs.applyTheme then
+		playerRefs.applyTheme()
+	end
+
 	if systemRefs and systemRefs.applyTheme then
 		systemRefs.applyTheme()
 	end
@@ -393,12 +415,19 @@ buildInfoPage(homePage, "01", "NHÀ", "TỔNG QUAN", "Home")
 buildInfoPage(stealPage, "02", "TRỘM", "CHỨC NĂNG TRỘM", "Steal")
 trainRefs = TrainTab.build(farmPage, ctx)
 buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
-buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player")
+
+if type(PlayerTab) == "table" and type(PlayerTab.build) == "function" then
+	playerRefs = PlayerTab.build(playerPage, ctx)
+else
+	buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player")
+end
+
 systemRefs = SystemTab.build(sysPage, ctx)
 uiRefs = UITab.build(uiPage, ctx)
 
 applyAllStyles()
 __setUiVisible(true)
+
 local function scrollToSystemSection(targetKey: string)
 	isProgrammaticScroll = true
 	task.defer(function()
@@ -429,18 +458,55 @@ local function selectRoute(routeId: string)
 	if routeId == "System" then
 		routeId = "Server"
 	end
+	if routeId == "Player" then
+		routeId = "PlayerESP"
+	end
 
 	local isSystemGroup = (routeId == "Server" or routeId == "Webhook" or routeId == "Optimize" or routeId == "UI" or routeId == "Config")
-	local pageKey = isSystemGroup and "System" or routeId
+	local isPlayerGroup = (routeId == "PlayerESP" or routeId == "PlayerMove" or routeId == "PlayerCombat")
+
+	local pageKey = routeId
+	if isSystemGroup then
+		pageKey = "System"
+	elseif isPlayerGroup then
+		pageKey = "Player"
+	end
 
 	sidebar.activeRoute = routeId
 	for k, page in pairs(sidebar.routePages) do
 		page.Visible = (k == pageKey)
 	end
 
+	-- Thu gọn nhóm còn lại và mở nhóm đang chọn để vẽ đường zig-zag chính xác
+	if isPlayerGroup then
+		if type(sidebar.collapseOtherGroups) == "function" then
+			sidebar.collapseOtherGroups("Player")
+		end
+		if type(sidebar.setGroupExpanded) == "function" then
+			sidebar.setGroupExpanded("Player", true)
+		end
+	elseif isSystemGroup then
+		if type(sidebar.collapseOtherGroups) == "function" then
+			sidebar.collapseOtherGroups("System")
+		end
+		if type(sidebar.setGroupExpanded) == "function" then
+			sidebar.setGroupExpanded("System", true)
+		end
+	else
+		if type(sidebar.collapseOtherGroups) == "function" then
+			sidebar.collapseOtherGroups(nil)
+		end
+	end
+
 	local navInfo = sidebar.navButtons[routeId]
 	if navInfo then
-		window.pageTitleLabel.Text = isSystemGroup and "HỆ THỐNG" or navInfo.title
+		if isSystemGroup then
+			window.pageTitleLabel.Text = "HỆ THỐNG"
+		elseif isPlayerGroup then
+			window.pageTitleLabel.Text = "NGƯỜI CHƠI"
+		else
+			window.pageTitleLabel.Text = navInfo.title
+		end
 	end
 
 	applyAllStyles()
@@ -485,9 +551,20 @@ end)
 eventsBtn.MouseButton1Click:Connect(function()
 	selectRoute("Events")
 end)
+
 playerBtn.MouseButton1Click:Connect(function()
 	selectRoute("Player")
 end)
+espSubBtn.MouseButton1Click:Connect(function()
+	selectRoute("PlayerESP")
+end)
+moveSubBtn.MouseButton1Click:Connect(function()
+	selectRoute("PlayerMove")
+end)
+combatSubBtn.MouseButton1Click:Connect(function()
+	selectRoute("PlayerCombat")
+end)
+
 sysBtn.MouseButton1Click:Connect(function()
 	selectRoute("System")
 end)

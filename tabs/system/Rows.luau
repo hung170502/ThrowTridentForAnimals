@@ -3,16 +3,24 @@ local UserInputService = game:GetService("UserInputService")
 
 local Rows = {}
 
-local function shiftTone(col: Color3, tone: number): Color3
+local function applyToneShade(col: Color3, tone: number): Color3
     if typeof(col) ~= "Color3" or type(tone) ~= "number" or tone == 0 then
         return col
     end
     local h, s, v = col:ToHSV()
-    local shiftedH = (h + (tone / 100)) % 1
-    if shiftedH < 0 then
-        shiftedH += 1
+    local t = math.clamp(tone, -100, 100) / 100
+
+    if t < 0 then
+        local amt = -t
+        local nextV = math.clamp(v * (1 - amt * 0.45), 0.15, 1)
+        local nextS = math.clamp(s + amt * 0.2, 0, 1)
+        return Color3.fromHSV(h, nextS, nextV)
+    else
+        local amt = t
+        local nextV = math.clamp(v + (1 - v) * (amt * 0.55), 0, 1)
+        local nextS = math.clamp(s * (1 - amt * 0.35), 0, 1)
+        return Color3.fromHSV(h, nextS, nextV)
     end
-    return Color3.fromHSV(shiftedH, math.max(s, 0.25), v)
 end
 
 function Rows.new(themeMod, state, onStyleDirty)
@@ -35,15 +43,25 @@ function Rows.new(themeMod, state, onStyleDirty)
         if tone == 0 then
             return base
         end
+
         local pal = table.clone(base)
         if pal.Accent then
-            pal.Accent = shiftTone(pal.Accent, tone)
+            pal.Accent = applyToneShade(pal.Accent, tone)
         end
-        if pal.OrbA then
-            pal.OrbA = shiftTone(pal.OrbA, tone)
+        if pal.BgMain then
+            pal.BgMain = applyToneShade(pal.BgMain, tone * 0.35)
         end
-        if pal.OrbB then
-            pal.OrbB = shiftTone(pal.OrbB, tone)
+        if pal.BgSidebar then
+            pal.BgSidebar = applyToneShade(pal.BgSidebar, tone * 0.35)
+        end
+        if pal.BgCard then
+            pal.BgCard = applyToneShade(pal.BgCard, tone * 0.4)
+        end
+        if pal.BgControl then
+            pal.BgControl = applyToneShade(pal.BgControl, tone * 0.45)
+        end
+        if pal.Line then
+            pal.Line = applyToneShade(pal.Line, tone * 0.4)
         end
         return pal
     end
@@ -676,16 +694,23 @@ function Rows.new(themeMod, state, onStyleDirty)
             stroke.Thickness = 1
             stroke.Parent = cardBtn
 
+            local cA = palDef.OrbA or palDef.Accent or Color3.fromRGB(115, 125, 245)
+            local cB = palDef.OrbB or cA
+
             local orb = Instance.new("Frame")
             orb.AnchorPoint = Vector2.new(0.5, 0)
             orb.Position = UDim2.new(0.5, 0, 0, 12)
             orb.Size = UDim2.fromOffset(36, 36)
-            orb.BackgroundColor3 = palDef.OrbA or palDef.Accent or Color3.fromRGB(115, 125, 235)
+            orb.BackgroundColor3 = cA
             orb.BorderSizePixel = 0
             orb.Parent = cardBtn
             Instance.new("UICorner", orb).CornerRadius = UDim.new(1, 0)
 
             local grad = Instance.new("UIGradient")
+            grad.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, cA),
+                ColorSequenceKeypoint.new(1, cB),
+            })
             grad.Rotation = 135
             grad.Parent = orb
 
@@ -719,10 +744,6 @@ function Rows.new(themeMod, state, onStyleDirty)
                 index = i,
                 btn = cardBtn,
                 stroke = stroke,
-                orb = orb,
-                grad = grad,
-                baseOrbA = palDef.OrbA or palDef.Accent or Color3.fromRGB(115, 125, 245),
-                baseOrbB = palDef.OrbB or palDef.OrbA or Color3.fromRGB(72, 62, 165),
                 label = nameLbl,
             })
         end
@@ -733,7 +754,6 @@ function Rows.new(themeMod, state, onStyleDirty)
 
     local function applyTheme()
         local pal = getPal()
-        local tone = tonumber(state.hueTone) or 0
 
         for _, h in ipairs(registry.headers) do
             h.TextColor3 = pal.Text
@@ -784,13 +804,6 @@ function Rows.new(themeMod, state, onStyleDirty)
         end
         for _, sw in ipairs(registry.swatches) do
             local active = (sw.index == (state.paletteIndex or 1))
-            local cA = shiftTone(sw.baseOrbA, tone)
-            local cB = shiftTone(sw.baseOrbB, tone)
-            sw.orb.BackgroundColor3 = cA
-            sw.grad.Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, cA),
-                ColorSequenceKeypoint.new(1, cB),
-            })
             sw.btn.BackgroundColor3 = pal.BgCard
             sw.stroke.Color = active and pal.Text or pal.Line
             sw.stroke.Thickness = active and 1.6 or 1

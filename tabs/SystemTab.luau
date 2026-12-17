@@ -9,6 +9,7 @@ local SystemTab = {}
 function SystemTab.build(parentPage, ctx)
 	local comp = ctx.components
 	local state = ctx.state
+	local applyDimGame = ctx.applyDimGame
 	local getPal = function()
 		return ctx.theme.getActivePalette(state)
 	end
@@ -19,15 +20,22 @@ function SystemTab.build(parentPage, ctx)
 	local autoRejoinOnKick = false
 	local autoLoadScript = false
 	local targetJobId = ""
+	local webhookUrl = ""
+	local notifyEggSpawn = true
+	local notifySteal = true
+	local lowGraphicsMode = false
+	local disableShadows = false
 
 	local themedFrames = {}
 	local themedLabels = {}
 	local themedButtons = {}
 	local themedInputs = {}
 	local themedToggles = {}
+	local sections = {}
 
-	local function registerCard(titleText: string, order: number)
+	local function registerCard(titleText: string, order: number, routeTag: string?)
 		local card = Instance.new("Frame")
+		card.Name = (routeTag or titleText) .. "Card"
 		card.LayoutOrder = order
 		card.Size = UDim2.new(1, 0, 0, 0)
 		card.AutomaticSize = Enum.AutomaticSize.Y
@@ -99,13 +107,13 @@ function SystemTab.build(parentPage, ctx)
 		table.insert(comp.searchableEntries, {
 			widget = card,
 			keyword = string.lower(titleText),
-			routeId = "System",
+			routeId = routeTag or "System",
 		})
 
 		return card
 	end
 
-	local function addActionRow(parentCard: Instance, textLabel: string, btnText: string, order: number, onClick: (TextButton) -> ())
+	local function addActionRow(parentCard: Instance, textLabel: string, btnText: string, order: number, routeTag: string, onClick: (TextButton) -> ())
 		local row = Instance.new("Frame")
 		row.LayoutOrder = order
 		row.Size = UDim2.new(1, 0, 0, 32)
@@ -145,12 +153,12 @@ function SystemTab.build(parentPage, ctx)
 		table.insert(comp.searchableEntries, {
 			widget = row,
 			keyword = string.lower(textLabel),
-			routeId = "System",
+			routeId = routeTag,
 		})
 		return btn
 	end
 
-	local function addToggleRow(parentCard: Instance, textLabel: string, initial: boolean, order: number, onChanged: (boolean) -> ())
+	local function addToggleRow(parentCard: Instance, textLabel: string, initial: boolean, order: number, routeTag: string, onChanged: (boolean) -> ())
 		local row = Instance.new("Frame")
 		row.LayoutOrder = order
 		row.Size = UDim2.new(1, 0, 0, 32)
@@ -202,8 +210,60 @@ function SystemTab.build(parentPage, ctx)
 		table.insert(comp.searchableEntries, {
 			widget = row,
 			keyword = string.lower(textLabel),
-			routeId = "System",
+			routeId = routeTag,
 		})
+	end
+
+	local function addInputRow(parentCard: Instance, textLabel: string, placeholder: string, order: number, routeTag: string, onChanged: (string) -> ())
+		local row = Instance.new("Frame")
+		row.LayoutOrder = order
+		row.Size = UDim2.new(1, 0, 0, 32)
+		row.BackgroundTransparency = 1
+		row.Parent = parentCard
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(0.42, 0, 1, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.Gotham
+		lbl.TextSize = 12.5
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.Text = textLabel
+		lbl.Parent = row
+
+		local box = Instance.new("TextBox")
+		box.Size = UDim2.new(0.55, 0, 0, 26)
+		box.Position = UDim2.new(0.45, 0, 0.5, -13)
+		box.Font = Enum.Font.Gotham
+		box.TextSize = 11.5
+		box.TextXAlignment = Enum.TextXAlignment.Left
+		box.PlaceholderText = placeholder
+		box.Text = ""
+		box.ClearTextOnFocus = false
+		box.BorderSizePixel = 0
+		box.Parent = row
+		Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
+
+		local st = Instance.new("UIStroke")
+		st.Thickness = 1
+		st.Parent = box
+
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 8)
+		pad.PaddingRight = UDim.new(0, 8)
+		pad.Parent = box
+
+		box:GetPropertyChangedSignal("Text"):Connect(function()
+			onChanged(string.gsub(box.Text, "^%s*(.-)%s*$", "%1"))
+		end)
+
+		table.insert(themedLabels, { lbl = lbl, muted = false })
+		table.insert(themedInputs, { box = box, stroke = st })
+		table.insert(comp.searchableEntries, {
+			widget = row,
+			keyword = string.lower(textLabel),
+			routeId = routeTag,
+		})
+		return box
 	end
 
 	local function fetchTargetServerJobId(modeName: string): string?
@@ -243,7 +303,9 @@ function SystemTab.build(parentPage, ctx)
 		end
 	end
 
-	local serverCard = registerCard("SERVER", 1)
+	-- 1. SERVER
+	local serverCard = registerCard("SERVER", 1, "Server")
+	sections.Server = serverCard
 
 	local shortJob = string.sub(tostring(game.JobId), 1, 13)
 	local metaLbl = Instance.new("TextLabel")
@@ -265,12 +327,12 @@ function SystemTab.build(parentPage, ctx)
 		end
 	end)
 
-	local modeBtn = addActionRow(serverCard, "Đổi sang", serverModes[selectedModeIdx] .. "  v", 3, function(btn)
+	local modeBtn = addActionRow(serverCard, "Đổi sang", serverModes[selectedModeIdx] .. "  v", 3, "Server", function(btn)
 		selectedModeIdx = (selectedModeIdx % #serverModes) + 1
 		btn.Text = serverModes[selectedModeIdx] .. "  v"
 	end)
 
-	addActionRow(serverCard, "Đổi server", "Đổi server", 4, function(btn)
+	addActionRow(serverCard, "Đổi server", "Đổi server", 4, "Server", function(btn)
 		btn.Text = "Đang tìm..."
 		local jobId = fetchTargetServerJobId(serverModes[selectedModeIdx])
 		if jobId then
@@ -286,12 +348,12 @@ function SystemTab.build(parentPage, ctx)
 		end
 	end)
 
-	addActionRow(serverCard, "Vào lại server này", "Vào lại", 5, function(btn)
+	addActionRow(serverCard, "Vào lại server này", "Vào lại", 5, "Server", function(btn)
 		btn.Text = "Đang vào..."
 		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, localPlayer)
 	end)
 
-	addActionRow(serverCard, "Sao chép Job ID", "Sao chép", 6, function(btn)
+	addActionRow(serverCard, "Sao chép Job ID", "Sao chép", 6, "Server", function(btn)
 		if typeof(setclipboard) == "function" then
 			pcall(setclipboard, tostring(game.JobId))
 			btn.Text = "Đã chép"
@@ -305,52 +367,13 @@ function SystemTab.build(parentPage, ctx)
 		end)
 	end)
 
-	local rejoinCard = registerCard("VÀO VÀ Ở LẠI", 2)
-
-	local jobRow = Instance.new("Frame")
-	jobRow.LayoutOrder = 2
-	jobRow.Size = UDim2.new(1, 0, 0, 32)
-	jobRow.BackgroundTransparency = 1
-	jobRow.Parent = rejoinCard
-
-	local jobLbl = Instance.new("TextLabel")
-	jobLbl.Size = UDim2.new(0.45, 0, 1, 0)
-	jobLbl.BackgroundTransparency = 1
-	jobLbl.Font = Enum.Font.Gotham
-	jobLbl.TextSize = 12.5
-	jobLbl.TextXAlignment = Enum.TextXAlignment.Left
-	jobLbl.Text = "Job ID"
-	jobLbl.Parent = jobRow
-	table.insert(themedLabels, { lbl = jobLbl, muted = false })
-
-	local jobInput = Instance.new("TextBox")
-	jobInput.Size = UDim2.new(0.52, 0, 0, 26)
-	jobInput.Position = UDim2.new(0.48, 0, 0.5, -13)
-	jobInput.Font = Enum.Font.Gotham
-	jobInput.TextSize = 11.5
-	jobInput.TextXAlignment = Enum.TextXAlignment.Left
-	jobInput.PlaceholderText = "Dán Job ID"
-	jobInput.Text = ""
-	jobInput.ClearTextOnFocus = false
-	jobInput.BorderSizePixel = 0
-	jobInput.Parent = jobRow
-	Instance.new("UICorner", jobInput).CornerRadius = UDim.new(0, 8)
-
-	local jobStroke = Instance.new("UIStroke")
-	jobStroke.Thickness = 1
-	jobStroke.Parent = jobInput
-
-	local jobPad = Instance.new("UIPadding")
-	jobPad.PaddingLeft = UDim.new(0, 8)
-	jobPad.PaddingRight = UDim.new(0, 8)
-	jobPad.Parent = jobInput
-
-	jobInput:GetPropertyChangedSignal("Text"):Connect(function()
-		targetJobId = string.gsub(jobInput.Text, "%s+", "")
+	-- 2. VÀO VÀ Ở LẠI
+	local rejoinCard = registerCard("VÀO VÀ Ở LẠI", 2, "Server")
+	addInputRow(rejoinCard, "Job ID", "Dán Job ID", 2, "Server", function(val)
+		targetJobId = string.gsub(val, "%s+", "")
 	end)
-	table.insert(themedInputs, { box = jobInput, stroke = jobStroke })
 
-	addActionRow(rejoinCard, "Vào server đó", "Vào", 3, function(btn)
+	addActionRow(rejoinCard, "Vào server đó", "Vào", 3, "Server", function(btn)
 		if targetJobId == "" then
 			btn.Text = "Thiếu ID"
 			task.delay(1.1, function()
@@ -364,15 +387,156 @@ function SystemTab.build(parentPage, ctx)
 		TeleportService:TeleportToPlaceInstance(game.PlaceId, targetJobId, localPlayer)
 	end)
 
-	addToggleRow(rejoinCard, "Vào lại khi bị kick", false, 4, function(enabled)
+	addToggleRow(rejoinCard, "Vào lại khi bị kick", false, 4, "Server", function(enabled)
 		autoRejoinOnKick = enabled
 	end)
 
-	addToggleRow(rejoinCard, "Auto load script", false, 5, function(enabled)
+	addToggleRow(rejoinCard, "Auto load script", false, 5, "Server", function(enabled)
 		autoLoadScript = enabled
 		if enabled and typeof(queue_on_teleport) == "function" then
 			pcall(queue_on_teleport, [[loadstring(game:HttpGet("https://raw.githubusercontent.com/hung170502/ThrowTridentForAnimals/main/init.luau"))()]])
 		end
+	end)
+
+	-- 3. WEBHOOK
+	local webhookCard = registerCard("WEBHOOK", 3, "Webhook")
+	sections.Webhook = webhookCard
+
+	addInputRow(webhookCard, "Webhook URL", "Dán Discord Webhook URL", 2, "Webhook", function(val)
+		webhookUrl = val
+	end)
+
+	addToggleRow(webhookCard, "Thông báo Egg Spawn", notifyEggSpawn, 3, "Webhook", function(enabled)
+		notifyEggSpawn = enabled
+	end)
+
+	addToggleRow(webhookCard, "Thông báo bị trộm / sự kiện", notifySteal, 4, "Webhook", function(enabled)
+		notifySteal = enabled
+	end)
+
+	addActionRow(webhookCard, "Kiểm tra Webhook", "Gửi test", 5, "Webhook", function(btn)
+		if webhookUrl == "" then
+			btn.Text = "Thiếu URL"
+			task.delay(1.1, function()
+				if btn.Parent then
+					btn.Text = "Gửi test"
+				end
+			end)
+			return
+		end
+		btn.Text = "Đang gửi..."
+		local reqFn = (typeof(request) == "function" and request)
+			or (typeof(http_request) == "function" and http_request)
+			or (syn and type(syn.request) == "function" and syn.request)
+		local ok = false
+		if reqFn then
+			ok = pcall(function()
+				reqFn({
+					Url = webhookUrl,
+					Method = "POST",
+					Headers = { ["Content-Type"] = "application/json" },
+					Body = HttpService:JSONEncode({
+						content = "**DivineHub** — Webhook kết nối thành công! (" .. tostring(localPlayer.Name) .. ")",
+					}),
+				})
+			end)
+		end
+		btn.Text = ok and "Đã gửi" or "Lỗi gửi"
+		task.delay(1.3, function()
+			if btn.Parent then
+				btn.Text = "Gửi test"
+			end
+		end)
+	end)
+
+	-- 4. TỐI ƯU
+	local optimizeCard = registerCard("TỐI ƯU", 4, "Optimize")
+	sections.Optimize = optimizeCard
+
+	addToggleRow(optimizeCard, "Chế độ nhẹ (Boost FPS)", lowGraphicsMode, 2, "Optimize", function(enabled)
+		lowGraphicsMode = enabled
+		pcall(function()
+			settings().Rendering.QualityLevel = enabled and Enum.QualityLevel.Level01 or Enum.QualityLevel.Automatic
+		end)
+	end)
+
+	addToggleRow(optimizeCard, "Tắt đổ bóng", disableShadows, 3, "Optimize", function(enabled)
+		disableShadows = enabled
+		pcall(function()
+			game:GetService("Lighting").GlobalShadows = not enabled
+		end)
+	end)
+
+	addActionRow(optimizeCard, "Dọn dẹp hiệu ứng / rác tạm", "Dọn ngay", 4, "Optimize", function(btn)
+		local count = 0
+		for _, inst in ipairs(workspace:GetDescendants()) do
+			if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") then
+				inst.Enabled = false
+				count += 1
+			end
+		end
+		btn.Text = "Đã tắt " .. tostring(count)
+		task.delay(1.3, function()
+			if btn.Parent then
+				btn.Text = "Dọn ngay"
+			end
+		end)
+	end)
+
+	-- 5. GIAO DIỆN
+	local uiCard = registerCard("GIAO DIỆN", 5, "UI")
+	sections.UI = uiCard
+
+	comp.createRowKeybind(uiCard, "Hiện / ẩn UI", state.toggleKey, 2, "UI", function(kc)
+		state.toggleKey = kc
+	end)
+
+	comp.createRowSlider(uiCard, "Làm tối game", 0, 100, state.dimGamePercent, "%", 3, "UI", function(v)
+		state.dimGamePercent = v
+		applyDimGame()
+	end)
+
+	-- 6. CẤU HÌNH
+	local configCard = registerCard("CẤU HÌNH", 6, "Config")
+	sections.Config = configCard
+
+	addActionRow(configCard, "Lưu cấu hình hiện tại", "Lưu cấu hình", 2, "Config", function(btn)
+		if typeof(writefile) == "function" then
+			local ok = pcall(function()
+				writefile(
+					"DivineHub_Config.json",
+					HttpService:JSONEncode({
+						paletteIndex = state.paletteIndex,
+						opacityPercent = state.opacityPercent,
+						dimGamePercent = state.dimGamePercent,
+						autoTrainEnabled = state.autoTrainEnabled,
+						autoTapX2Enabled = state.autoTapX2Enabled,
+						autoUpgradeAll = state.autoUpgradeAll,
+					})
+				)
+			end)
+			btn.Text = ok and "Đã lưu" or "Lỗi lưu"
+		else
+			btn.Text = "Đã ghi nhớ"
+		end
+		task.delay(1.2, function()
+			if btn.Parent then
+				btn.Text = "Lưu cấu hình"
+			end
+		end)
+	end)
+
+	addActionRow(configCard, "Đặt lại mặc định", "Đặt lại", 3, "Config", function(btn)
+		state.opacityPercent = 92
+		state.dimGamePercent = 0
+		applyDimGame()
+		ctx.applyAllStyles()
+		btn.Text = "Đã đặt lại"
+		task.delay(1.2, function()
+			if btn.Parent then
+				btn.Text = "Đặt lại"
+			end
+		end)
 	end)
 
 	localPlayer.OnTeleport:Connect(function(teleportState)
@@ -430,6 +594,7 @@ function SystemTab.build(parentPage, ctx)
 	return {
 		applyTheme = applySystemTheme,
 		modeBtn = modeBtn,
+		sections = sections,
 	}
 end
 

@@ -90,13 +90,13 @@ local playerPage = sidebar.createRoutePage("Player")
 local sysPage = sidebar.createRoutePage("System")
 local uiPage = sidebar.createRoutePage("UI")
 
--- Sidebar: 1:1 theo giao diện Divine Hub (6 tab chính + 5 sub-tab zic-zac dưới Hệ thống)
-local homeBtn = sidebar.createMainNavItem("Home", "Nhà", "home", 1, "-")
-local stealBtn = sidebar.createMainNavItem("Steal", "Trộm", "egg", 2)
-local farmBtn = sidebar.createMainNavItem("Farm", "Farm", "farm", 3)
-local eventsBtn = sidebar.createMainNavItem("Events", "Sự kiện", "event", 4)
-local playerBtn = sidebar.createMainNavItem("Player", "Người chơi", "player", 5)
-local sysBtn = sidebar.createMainNavItem("System", "Hệ thống", "system", 6)
+-- Sidebar: 6 tab chính + 5 sub-tab zic-zac dưới Hệ thống
+local homeBtn = sidebar.createMainNavItem("Home", "Nhà", "home", 1, false)
+local stealBtn = sidebar.createMainNavItem("Steal", "Trộm", "egg", 2, false)
+local farmBtn = sidebar.createMainNavItem("Farm", "Farm", "farm", 3, false)
+local eventsBtn = sidebar.createMainNavItem("Events", "Sự kiện", "event", 4, false)
+local playerBtn = sidebar.createMainNavItem("Player", "Người chơi", "player", 5, false)
+local sysBtn = sidebar.createMainNavItem("System", "Hệ thống", "system", 6, true)
 
 local serverSubBtn = sidebar.createSubNavItem("Server", "Server", "System", 7, 16, 48)
 local webhookSubBtn = sidebar.createSubNavItem("Webhook", "Webhook", "System", 8, 28, 48)
@@ -104,7 +104,7 @@ local optimizeSubBtn = sidebar.createSubNavItem("Optimize", "Tối ưu", "System
 local uiSubBtn = sidebar.createSubNavItem("UI", "Giao diện", "System", 10, 28, 48)
 local configSubBtn = sidebar.createSubNavItem("Config", "Cấu hình", "System", 11, 16, 48)
 
-local trainRefs, uiRefs
+local trainRefs, systemRefs, uiRefs
 
 local function applyAllStyles()
 	local pal = ThemeMod.getActivePalette(state)
@@ -197,6 +197,10 @@ local function applyAllStyles()
 		end
 	end
 
+	if systemRefs and systemRefs.applyTheme then
+		systemRefs.applyTheme()
+	end
+
 	for _, tItem in ipairs(components.toggleRegistry) do
 		tItem.label.TextColor3 = pal.Text
 		tItem.paint(pal.Accent, pal.BgControl)
@@ -248,23 +252,54 @@ buildInfoPage(stealPage, "02", "TRỘM", "CHỨC NĂNG TRỘM", "Steal")
 trainRefs = TrainTab.build(farmPage, ctx)
 buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
 buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player")
-SystemTab.build(sysPage, ctx)
+systemRefs = SystemTab.build(sysPage, ctx)
 uiRefs = UITab.build(uiPage, ctx)
+
+local function scrollToSystemSection(targetKey: string)
+	task.defer(function()
+		local scroll = window.contentScroll
+		if not scroll then
+			return
+		end
+		if targetKey == "Server" or targetKey == "System" then
+			scroll.CanvasPosition = Vector2.new(0, 0)
+			return
+		end
+		local sec = systemRefs and systemRefs.sections and systemRefs.sections[targetKey]
+		if sec and sec.AbsolutePosition and scroll.AbsolutePosition then
+			local deltaY = sec.AbsolutePosition.Y - scroll.AbsolutePosition.Y
+			local targetY = math.max(0, scroll.CanvasPosition.Y + deltaY - 8)
+			scroll.CanvasPosition = Vector2.new(0, targetY)
+		end
+	end)
+end
 
 local function selectRoute(routeId: string)
 	if routeId == "Train" then
 		routeId = "Farm"
 	end
-	local pageKey = (routeId == "Server" or routeId == "Webhook" or routeId == "Optimize" or routeId == "Config") and "System" or routeId
+	if routeId == "System" then
+		routeId = "Server"
+	end
+
+	local isSystemGroup = (routeId == "Server" or routeId == "Webhook" or routeId == "Optimize" or routeId == "UI" or routeId == "Config")
+	local pageKey = isSystemGroup and "System" or routeId
+
 	sidebar.activeRoute = routeId
 	for k, page in pairs(sidebar.routePages) do
 		page.Visible = (k == pageKey)
 	end
+
 	local navInfo = sidebar.navButtons[routeId]
 	if navInfo then
-		window.pageTitleLabel.Text = navInfo.title
+		window.pageTitleLabel.Text = isSystemGroup and "HỆ THỐNG" or navInfo.title
 	end
+
 	applyAllStyles()
+
+	if isSystemGroup then
+		scrollToSystemSection(routeId)
+	end
 end
 
 homeBtn.MouseButton1Click:Connect(function()

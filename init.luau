@@ -23,11 +23,9 @@ local function stripBom(text: string): string
 	if type(text) ~= "string" then
 		return text
 	end
-	-- UTF-8 BOM (EF BB BF)
 	if string.sub(text, 1, 3) == "\239\187\191" then
 		text = string.sub(text, 4)
 	end
-	-- UTF-16 BE BOM (FE FF) hoặc UTF-16 LE BOM (FF FE) nếu có
 	if string.sub(text, 1, 2) == "\254\255" or string.sub(text, 1, 2) == "\255\254" then
 		text = string.sub(text, 3)
 	end
@@ -101,6 +99,8 @@ local DEFAULT_PALETTE = {
 	BgSidebar = Color3.fromRGB(16, 18, 28),
 	BgCard = Color3.fromRGB(28, 31, 46),
 	BgControl = Color3.fromRGB(38, 42, 62),
+	ActiveTabBg = Color3.fromRGB(46, 50, 74),
+	OrbB = Color3.fromRGB(115, 125, 245),
 	Line = Color3.fromRGB(54, 60, 86),
 	Text = Color3.fromRGB(238, 241, 255),
 	Muted = Color3.fromRGB(152, 160, 192),
@@ -198,7 +198,6 @@ end)
 local window = __safeWindowNew(playerGui, state)
 local sidebar = __safeSidebarNew(window.navScroll, window.contentScroll)
 
--- Khởi tạo các trang
 local homePage = sidebar.createRoutePage("Home")
 local stealPage = sidebar.createRoutePage("Steal")
 local farmPage = sidebar.createRoutePage("Farm")
@@ -207,7 +206,6 @@ local playerPage = sidebar.createRoutePage("Player")
 local sysPage = sidebar.createRoutePage("System")
 local uiPage = sidebar.createRoutePage("UI")
 
--- Sidebar: tab chính + sub-tab zig-zag cho Hệ thống
 local homeBtn = sidebar.createMainNavItem("Home", "Nhà", "home", 1, false)
 local stealBtn = sidebar.createMainNavItem("Steal", "Trộm", "egg", 2, false)
 local farmBtn = sidebar.createMainNavItem("Farm", "Farm", "farm", 3, false)
@@ -229,6 +227,9 @@ local trainRefs, systemRefs, uiRefs, playerRefs
 local isProgrammaticScroll = false
 
 local function applyNavSelectionStyles(pal)
+	if not sidebar or type(sidebar.navButtons) ~= "table" then
+		return
+	end
 	local activeNav = sidebar.navButtons[sidebar.activeRoute]
 	local activeParentGroup = activeNav and activeNav.parentGroup or nil
 
@@ -245,15 +246,19 @@ local function applyNavSelectionStyles(pal)
 			item.label.Font = selected and Enum.Font.GothamBold or Enum.Font.GothamMedium
 		else
 			local groupActive = selected or (activeParentGroup == rId)
-			item.button.BackgroundColor3 = groupActive and pal.ActiveTabBg or Color3.fromRGB(0, 0, 0)
+			item.button.BackgroundColor3 = groupActive and (pal.ActiveTabBg or pal.BgControl) or Color3.fromRGB(0, 0, 0)
 			item.button.BackgroundTransparency = groupActive and 0.04 or 1
 			item.bar.Visible = groupActive
 			item.bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 			local fg = groupActive and pal.Text or pal.Muted:Lerp(pal.Text, 0.55)
-			item.setIconColor(fg)
+			if type(item.setIconColor) == "function" then
+				item.setIconColor(fg)
+			end
 			item.label.TextColor3 = fg
 			item.label.Font = Enum.Font.GothamMedium
-			item.arrow.TextColor3 = pal.Muted
+			if item.arrow then
+				item.arrow.TextColor3 = pal.Muted
+			end
 		end
 	end
 end
@@ -278,55 +283,94 @@ local function __setUiVisible(visible: boolean)
 end
 
 local function applyAllStyles()
-	local pal = getTonedPalette(state, ThemeMod)
-	local transp = math.clamp((100 - state.opacityPercent) / 100, 0, 0.55)
+	local pal = getTonedPalette(state, ThemeMod) or DEFAULT_PALETTE
+	local transp = math.clamp((100 - (tonumber(state.opacityPercent) or 100)) / 100, 0, 0.55)
 
-	window.mainFrame.BackgroundColor3 = pal.BgMain
-	window.mainFrame.BackgroundTransparency = transp
-	window.mainStroke.Color = pal.Line
-
-	window.sidebar.BackgroundColor3 = pal.BgSidebar
-	window.sidebar.BackgroundTransparency = math.clamp(transp + 0.01, 0, 0.6)
-	window.sideRightBorder.BackgroundColor3 = pal.Line
-
-	window.logoBadge.BackgroundColor3 = pal.OrbB
-	window.logoCutout.BackgroundColor3 = pal.BgSidebar
-	window.cutoutStroke.Color = pal.BgCard
-	window.logoGlyph.TextColor3 = pal.Text
-	window.brandTitle.TextColor3 = pal.Text
-	window.brandSub.TextColor3 = pal.Muted
-
-	window.searchWrap.BackgroundColor3 = pal.BgCard
-	window.searchStroke.Color = pal.Line
-	for _, s in ipairs(window.searchIconParts.strokes) do
-		s.Color = pal.Muted
+	if window and window.mainFrame then
+		window.mainFrame.BackgroundColor3 = pal.BgMain
+		window.mainFrame.BackgroundTransparency = transp
+		if window.mainStroke then
+			window.mainStroke.Color = pal.Line
+		end
 	end
-	for _, f in ipairs(window.searchIconParts.fills) do
-		f.BackgroundColor3 = pal.Muted
+
+	if window and window.sidebar then
+		window.sidebar.BackgroundColor3 = pal.BgSidebar
+		window.sidebar.BackgroundTransparency = math.clamp(transp + 0.01, 0, 0.6)
+		if window.sideRightBorder then
+			window.sideRightBorder.BackgroundColor3 = pal.Line
+		end
 	end
-	window.searchBox.TextColor3 = pal.Text
-	window.searchBox.PlaceholderColor3 = pal.Muted
 
-	window.topBar.BackgroundTransparency = 1
-	window.topDivider.BackgroundColor3 = pal.Line
-	window.pageTitleLabel.TextColor3 = pal.Text
+	if window and window.logoBadge then
+		window.logoBadge.BackgroundColor3 = pal.OrbB or pal.Accent
+		if window.logoCutout then
+			window.logoCutout.BackgroundColor3 = pal.BgSidebar
+		end
+		if window.cutoutStroke then
+			window.cutoutStroke.Color = pal.BgCard
+		end
+		if window.logoGlyph then
+			window.logoGlyph.TextColor3 = pal.Text
+		end
+		if window.brandTitle then
+			window.brandTitle.TextColor3 = pal.Text
+		end
+		if window.brandSub then
+			window.brandSub.TextColor3 = pal.Muted
+		end
+	end
 
-	window.statusPill.BackgroundColor3 = pal.BgCard
-	window.statusPill.TextColor3 = state.autoTrainEnabled and pal.Accent or pal.Muted
+	if window and window.searchWrap then
+		window.searchWrap.BackgroundColor3 = pal.BgCard
+		if window.searchStroke then
+			window.searchStroke.Color = pal.Line
+		end
+		if window.searchIconParts then
+			for _, s in ipairs(window.searchIconParts.strokes or {}) do
+				s.Color = pal.Muted
+			end
+			for _, f in ipairs(window.searchIconParts.fills or {}) do
+				f.BackgroundColor3 = pal.Muted
+			end
+		end
+		if window.searchBox then
+			window.searchBox.TextColor3 = pal.Text
+			window.searchBox.PlaceholderColor3 = pal.Muted
+		end
+	end
 
-	window.collapseBtn.BackgroundColor3 = pal.BgControl
-	window.collapseBtn.TextColor3 = pal.Text
+	if window and window.topBar then
+		window.topBar.BackgroundTransparency = 1
+		if window.topDivider then
+			window.topDivider.BackgroundColor3 = pal.Line
+		end
+		if window.pageTitleLabel then
+			window.pageTitleLabel.TextColor3 = pal.Text
+		end
+		if window.statusPill then
+			window.statusPill.BackgroundColor3 = pal.BgCard
+			window.statusPill.TextColor3 = state.autoTrainEnabled and pal.Accent or pal.Muted
+		end
+		if window.collapseBtn then
+			window.collapseBtn.BackgroundColor3 = pal.BgControl
+			window.collapseBtn.TextColor3 = pal.Text
+		end
+	end
 
 	applyNavSelectionStyles(pal)
-	sidebar.connectZigZagLines(pal.Line:Lerp(pal.Muted, 0.2))
 
-	for _, hTag in ipairs(components.headerTags) do
+	if sidebar and type(sidebar.connectZigZagLines) == "function" then
+		pcall(sidebar.connectZigZagLines, pal.Line:Lerp(pal.Muted, 0.2))
+	end
+
+	for _, hTag in ipairs(components.headerTags or {}) do
 		hTag.TextColor3 = pal.Muted
 	end
-	for _, hTitle in ipairs(components.headerTitles) do
+	for _, hTitle in ipairs(components.headerTitles or {}) do
 		hTitle.TextColor3 = pal.Text
 	end
-	for _, cardBundle in ipairs(components.cardBundles) do
+	for _, cardBundle in ipairs(components.cardBundles or {}) do
 		cardBundle.card.BackgroundColor3 = pal.BgCard
 		cardBundle.card.BackgroundTransparency = math.clamp(transp + 0.03, 0, 0.6)
 		cardBundle.stroke.Color = pal.Line
@@ -335,25 +379,27 @@ local function applyAllStyles()
 		cardBundle.div.BackgroundColor3 = pal.Line
 	end
 
-	if trainRefs then
+	if trainRefs and trainRefs.infoCells then
 		for _, infoCell in ipairs(trainRefs.infoCells) do
 			infoCell.TextColor3 = pal.Text
 		end
 	end
 
-	if playerRefs and playerRefs.applyTheme then
-		playerRefs.applyTheme()
+	if playerRefs and type(playerRefs.applyTheme) == "function" then
+		pcall(playerRefs.applyTheme)
 	end
 
-	if systemRefs and systemRefs.applyTheme then
-		systemRefs.applyTheme()
+	if systemRefs and type(systemRefs.applyTheme) == "function" then
+		pcall(systemRefs.applyTheme)
 	end
 
-	for _, tItem in ipairs(components.toggleRegistry) do
+	for _, tItem in ipairs(components.toggleRegistry or {}) do
 		tItem.label.TextColor3 = pal.Text
-		tItem.paint(pal.Accent, pal.BgControl)
+		if type(tItem.paint) == "function" then
+			tItem.paint(pal.Accent, pal.BgControl)
+		end
 	end
-	for _, sItem in ipairs(components.sliderRegistry) do
+	for _, sItem in ipairs(components.sliderRegistry or {}) do
 		sItem.label.TextColor3 = pal.Text
 		sItem.track.BackgroundColor3 = pal.BgControl
 		sItem.fill.BackgroundColor3 = pal.Accent
@@ -361,14 +407,14 @@ local function applyAllStyles()
 		sItem.valBox.TextColor3 = pal.Text
 		sItem.valStroke.Color = pal.Line
 	end
-	for _, kItem in ipairs(components.keybindRegistry) do
+	for _, kItem in ipairs(components.keybindRegistry or {}) do
 		kItem.label.TextColor3 = pal.Text
 		kItem.btn.BackgroundColor3 = pal.BgControl
 		kItem.btn.TextColor3 = pal.Text
 		kItem.stroke.Color = pal.Line
 	end
 
-	if uiRefs then
+	if uiRefs and uiRefs.swatchCards then
 		for _, sw in ipairs(uiRefs.swatchCards) do
 			local chosen = (sw.index == state.paletteIndex)
 			sw.btn.BackgroundColor3 = pal.BgCard
@@ -473,28 +519,29 @@ local function selectRoute(routeId: string)
 	end
 end
 
--- Khi cuộn nội dung System, tự động sáng node sub-tab tương ứng ở sidebar
 local systemOrderKeys = { "Server", "Webhook", "Optimize", "UI", "Config" }
-window.contentScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-	if isProgrammaticScroll or not sysPage.Visible or not systemRefs or not systemRefs.sections then
-		return
-	end
-	local scroll = window.contentScroll
-	local scrollTop = scroll.AbsolutePosition.Y + 24
-	local matchedKey = "Server"
-
-	for _, key in ipairs(systemOrderKeys) do
-		local sec = systemRefs.sections[key]
-		if sec and sec.Visible and sec.AbsolutePosition.Y <= scrollTop then
-			matchedKey = key
+if window and window.contentScroll then
+	window.contentScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		if isProgrammaticScroll or not sysPage.Visible or not systemRefs or not systemRefs.sections then
+			return
 		end
-	end
+		local scroll = window.contentScroll
+		local scrollTop = scroll.AbsolutePosition.Y + 24
+		local matchedKey = "Server"
 
-	if sidebar.activeRoute ~= matchedKey then
-		sidebar.activeRoute = matchedKey
-		applyNavSelectionStyles(getTonedPalette(state, ThemeMod))
-	end
-end)
+		for _, key in ipairs(systemOrderKeys) do
+			local sec = systemRefs.sections[key]
+			if sec and sec.Visible and sec.AbsolutePosition.Y <= scrollTop then
+				matchedKey = key
+			end
+		end
+
+		if sidebar.activeRoute ~= matchedKey then
+			sidebar.activeRoute = matchedKey
+			applyNavSelectionStyles(getTonedPalette(state, ThemeMod) or DEFAULT_PALETTE)
+		end
+	end)
+end
 
 homeBtn.MouseButton1Click:Connect(function()
 	selectRoute("Home")
@@ -530,50 +577,53 @@ configSubBtn.MouseButton1Click:Connect(function()
 	selectRoute("Config")
 end)
 
--- Search filter
-window.searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-	local q = string.lower(string.gsub(window.searchBox.Text, "^%s*(.-)%s*$", "%1"))
-	if q == "" then
-		for _, entry in ipairs(components.searchableEntries) do
-			entry.widget.Visible = true
+if window and window.searchBox then
+	window.searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+		local q = string.lower(string.gsub(window.searchBox.Text, "^%s*(.-)%s*$", "%1"))
+		if q == "" then
+			for _, entry in ipairs(components.searchableEntries or {}) do
+				entry.widget.Visible = true
+			end
+			return
 		end
-		return
-	end
-	local firstMatchRoute = nil
-	for _, entry in ipairs(components.searchableEntries) do
-		local matched = string.find(entry.keyword, q, 1, true) ~= nil
-		entry.widget.Visible = matched
-		if matched and not firstMatchRoute then
-			firstMatchRoute = entry.routeId
+		local firstMatchRoute = nil
+		for _, entry in ipairs(components.searchableEntries or {}) do
+			local matched = string.find(entry.keyword, q, 1, true) ~= nil
+			entry.widget.Visible = matched
+			if matched and not firstMatchRoute then
+				firstMatchRoute = entry.routeId
+			end
 		end
-	end
-	if firstMatchRoute and sidebar.activeRoute ~= firstMatchRoute then
-		selectRoute(firstMatchRoute)
-	end
-end)
+		if firstMatchRoute and sidebar.activeRoute ~= firstMatchRoute then
+			selectRoute(firstMatchRoute)
+		end
+	end)
+end
 
--- Toggle visibility hotkey
 UserInputService.InputBegan:Connect(function(input, gp)
 	if gp then
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == state.toggleKey then
-		window.mainFrame.Visible = not window.mainFrame.Visible
+		if window and window.mainFrame then
+			window.mainFrame.Visible = not window.mainFrame.Visible
+		end
 	end
 end)
 
 selectRoute("Server")
 
--- Real automation loops
 task.spawn(function()
-	while window.screenGui.Parent do
+	while window and window.screenGui and window.screenGui.Parent do
 		local snap = automation.readRealTrainSnapshot()
-		trainRefs.lblLv.Text = "Level: " .. snap.levelText .. " (" .. snap.xpText .. ")"
-		trainRefs.lblPower.Text = "Power: " .. snap.throwPower .. " (" .. snap.adminTrain2x .. ")"
-		trainRefs.lblMoney.Text = "Money: " .. snap.money .. " (" .. snap.income .. ")"
-		trainRefs.lblOwner.Text = "Owner: " .. (snap.ownedOk and "OK (" .. snap.ownerTag .. ")" or "NO OWNER")
-		trainRefs.lblDummy.Text = "Dummy: " .. (snap.dummy and (snap.dummy.isMax and "MAX" or snap.dummy.costText) or "N/A")
-		trainRefs.lblPlot.Text = "Plot: " .. (snap.plot and (snap.plot.isMax and "MAX" or snap.plot.costText) or "N/A")
+		if trainRefs then
+			trainRefs.lblLv.Text = "Level: " .. snap.levelText .. " (" .. snap.xpText .. ")"
+			trainRefs.lblPower.Text = "Power: " .. snap.throwPower .. " (" .. snap.adminTrain2x .. ")"
+			trainRefs.lblMoney.Text = "Money: " .. snap.money .. " (" .. snap.income .. ")"
+			trainRefs.lblOwner.Text = "Owner: " .. (snap.ownedOk and "OK (" .. snap.ownerTag .. ")" or "NO OWNER")
+			trainRefs.lblDummy.Text = "Dummy: " .. (snap.dummy and (snap.dummy.isMax and "MAX" or snap.dummy.costText) or "N/A")
+			trainRefs.lblPlot.Text = "Plot: " .. (snap.plot and (snap.plot.isMax and "MAX" or snap.plot.costText) or "N/A")
+		end
 
 		if state.autoTrainEnabled and snap.ownedOk and not snap.isTraining then
 			automation.invokeRemoteFn("Training_Start")
@@ -587,7 +637,7 @@ task.spawn(function()
 end)
 
 task.spawn(function()
-	while window.screenGui.Parent do
+	while window and window.screenGui and window.screenGui.Parent do
 		if state.autoUpgradeAll then
 			automation.tryUpgrade("DummyUpgradeSign", "Stand_Upgrade")
 			automation.tryUpgrade("PlotUpgradeSign", "Plot_UpgradeFence")

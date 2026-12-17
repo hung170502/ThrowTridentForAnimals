@@ -21,6 +21,11 @@ function Sidebar.new(navScroll, contentScroll)
 		end
 	end
 
+	local function getListPaddingOffset(): number
+		local layout = navScroll:FindFirstChildOfClass("UIListLayout")
+		return (layout and layout.Padding.Offset) or 2
+	end
+
 	function self.connectZigZagLines(lineCol: Color3)
 		self.connectToken += 1
 		local token = self.connectToken
@@ -28,45 +33,67 @@ function Sidebar.new(navScroll, contentScroll)
 
 		task.spawn(function()
 			RunService.Heartbeat:Wait()
+			task.wait()
 			if token ~= self.connectToken then
 				return
 			end
 			clearConnectors()
 
-			local visibleItems = {}
+			-- Lấy toàn bộ GuiObject hiển thị trong navScroll theo thứ tự LayoutOrder
+			local orderedChildren = {}
+			for _, child in ipairs(navScroll:GetChildren()) do
+				if child:IsA("GuiObject") and child.Visible and not child:GetAttribute("ZigZagConnector") then
+					table.insert(orderedChildren, child)
+				end
+			end
+
+			table.sort(orderedChildren, function(a, b)
+				if a.LayoutOrder ~= b.LayoutOrder then
+					return a.LayoutOrder < b.LayoutOrder
+				end
+				return a.Name < b.Name
+			end)
+
+			local gapY = getListPaddingOffset()
+			local yCursor = 0
+			local rowTopMap = {}
+
+			for idx, obj in ipairs(orderedChildren) do
+				rowTopMap[obj] = yCursor
+				local h = obj.AbsoluteSize.Y > 0 and obj.AbsoluteSize.Y or obj.Size.Y.Offset
+				yCursor += h
+				if idx < #orderedChildren then
+					yCursor += gapY
+				end
+			end
+
+			local subCenters = {}
 			for _, entry in ipairs(self.subTabRows) do
 				local row = entry.row
 				local nav = self.navButtons[entry.routeId]
-				if row and row.Visible and nav and nav.ringOuter and nav.ringOuter.Visible then
-					table.insert(visibleItems, {
-						node = nav.ringOuter,
+				if row and row.Visible and nav and nav.ringOuter and rowTopMap[row] ~= nil then
+					local h = row.AbsoluteSize.Y > 0 and row.AbsoluteSize.Y or row.Size.Y.Offset
+					local cy = rowTopMap[row] + (h * 0.5)
+					local cx = nav.ringOuter.Position.X.Offset + (nav.ringOuter.Size.X.Offset * 0.5)
+					table.insert(subCenters, {
+						x = cx,
+						y = cy,
 						order = row.LayoutOrder,
 					})
 				end
 			end
 
-			table.sort(visibleItems, function(a, b)
+			table.sort(subCenters, function(a, b)
 				return a.order < b.order
 			end)
 
-			if #visibleItems < 2 then
+			if #subCenters < 2 then
 				return
 			end
 
-			local navAbsPos = navScroll.AbsolutePosition
-			local canvasOffsetY = navScroll.CanvasPosition.Y
-
-			local centers = {}
-			for _, item in ipairs(visibleItems) do
-				local n = item.node
-				local cx = (n.AbsolutePosition.X - navAbsPos.X) + (n.AbsoluteSize.X * 0.5)
-				local cy = (n.AbsolutePosition.Y - navAbsPos.Y) + canvasOffsetY + (n.AbsoluteSize.Y * 0.5)
-				table.insert(centers, { x = cx, y = cy })
-			end
-
-			for i = 1, #centers - 1 do
-				local ax, ay = centers[i].x, centers[i].y
-				local bx, by = centers[i + 1].x, centers[i + 1].y
+			for i = 1, #subCenters - 1 do
+				local ax, ay = subCenters[i].x, subCenters[i].y
+				local bx, by = subCenters[i + 1].x, subCenters[i + 1].y
 
 				local dx = bx - ax
 				local dy = by - ay

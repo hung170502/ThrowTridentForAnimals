@@ -16,7 +16,7 @@ function WebhookMod.build(parentPage, ctx, rows, orderBase: number)
 
 	local section = Instance.new("Frame")
 	section.Name = "Section_Webhook"
-	section.LayoutOrder = orderBase
+	section.LayoutOrder = orderBase or 20
 	section.Size = UDim2.new(1, 0, 0, 0)
 	section.AutomaticSize = Enum.AutomaticSize.Y
 	section.BackgroundTransparency = 1

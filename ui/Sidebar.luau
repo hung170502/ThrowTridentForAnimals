@@ -10,24 +10,20 @@ function Sidebar.new(navScroll, contentScroll)
 		zigZagNodes = {},
 	}
 
-	local function getNavPaddingTop(): number
-		local pad = navScroll:FindFirstChildOfClass("UIPadding")
-		return pad and pad.PaddingTop.Offset or 0
-	end
-
-	local function getNavListPadding(): number
-		local list = navScroll:FindFirstChildOfClass("UIListLayout")
-		return list and list.Padding.Offset or 2
-	end
-
-	function self.connectZigZagLines(lineCol: Color3)
+	local function clearConnectors()
 		for _, old in ipairs(navScroll:GetChildren()) do
 			if old:GetAttribute("ZigZagConnector") then
 				old:Destroy()
 			end
 		end
+	end
+
+	function self.connectZigZagLines(lineCol: Color3)
+		clearConnectors()
 
 		task.defer(function()
+			clearConnectors()
+
 			local visibleItems = {}
 			for _, entry in ipairs(self.subTabRows) do
 				local row = entry.row
@@ -49,25 +45,14 @@ function Sidebar.new(navScroll, contentScroll)
 				return
 			end
 
-			local padTop = getNavPaddingTop()
-			local gapY = getNavListPadding()
-			local currentY = padTop
-
-			-- Tính tâm dọc theo vị trí thực tế của từng sub-row trong navScroll
 			local centers = {}
-			for idx, item in ipairs(visibleItems) do
-				local h = item.row.Size.Y.Offset
-				if h <= 0 then
-					h = 28
-				end
-				local relY = item.row.AbsolutePosition.Y - navScroll.AbsolutePosition.Y + navScroll.CanvasPosition.Y
-				local centerY = (relY > 2 and idx == 1) and (relY + h * 0.5) or (currentY + h * 0.5)
-				if idx > 1 and relY > centers[idx - 1].y + 4 then
-					centerY = relY + h * 0.5
-				end
-				local centerX = item.node.Position.X.Offset + (item.node.Size.X.Offset * 0.5)
-				table.insert(centers, { x = centerX, y = centerY })
-				currentY = (centerY + h * 0.5) + gapY
+			for _, item in ipairs(visibleItems) do
+				local node = item.node
+				local row = item.row
+				local cx = node.Position.X.Offset + (node.Size.X.Offset * 0.5)
+				-- Trong Roblox GuiObject, AbsolutePosition đã tính sẵn offset của CanvasPosition
+				local cy = (row.AbsolutePosition.Y - navScroll.AbsolutePosition.Y) + (row.AbsoluteSize.Y * 0.5)
+				table.insert(centers, { x = cx, y = cy })
 			end
 
 			for i = 1, #centers - 1 do
@@ -77,19 +62,22 @@ function Sidebar.new(navScroll, contentScroll)
 				local dx = bx - ax
 				local dy = by - ay
 				local dist = math.sqrt(dx * dx + dy * dy)
-				local deg = math.deg(math.atan2(dy, dx))
+				if dist > 1 then
+					local deg = math.deg(math.atan2(dy, dx))
 
-				local seg = Instance.new("Frame")
-				seg:SetAttribute("ZigZagConnector", true)
-				seg.Size = UDim2.fromOffset(dist, 1.5)
-				seg.Position = UDim2.fromOffset((ax + bx) * 0.5, (ay + by) * 0.5)
-				seg.AnchorPoint = Vector2.new(0.5, 0.5)
-				seg.Rotation = deg
-				seg.BackgroundColor3 = lineCol
-				seg.BackgroundTransparency = 0.2
-				seg.BorderSizePixel = 0
-				seg.ZIndex = 2
-				seg.Parent = navScroll
+					local seg = Instance.new("Frame")
+					seg:SetAttribute("ZigZagConnector", true)
+					seg.Name = "ZigZagSeg_" .. tostring(i)
+					seg.Size = UDim2.fromOffset(dist, 1.5)
+					seg.Position = UDim2.fromOffset((ax + bx) * 0.5, (ay + by) * 0.5)
+					seg.AnchorPoint = Vector2.new(0.5, 0.5)
+					seg.Rotation = deg
+					seg.BackgroundColor3 = lineCol
+					seg.BackgroundTransparency = 0.2
+					seg.BorderSizePixel = 0
+					seg.ZIndex = 2
+					seg.Parent = navScroll
+				end
 			end
 		end)
 	end

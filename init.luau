@@ -5,7 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
-local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local remotes = ReplicatedStorage:FindFirstChild("Remotes") or ReplicatedStorage:WaitForChild("Remotes", 10)
 
 for _, name in ipairs({ "DivineStyleHubUI", "DivineGameDimOverlay" }) do
 	local old = playerGui:FindFirstChild(name)
@@ -18,10 +18,6 @@ end
 local BASE_URL = "https://raw.githubusercontent.com/hung170502/ThrowTridentForAnimals/main/"
 local BASE_PATH = ""
 local moduleCache = {}
-
-local function __stepTrace(msg: string)
-	print("[STEP211] " .. msg)
-end
 
 local function stripBom(text: string): string
 	if type(text) ~= "string" then
@@ -44,13 +40,11 @@ local function loadModule(relPath: string)
 	local src: string?
 	local chunkName = "@" .. relPath
 
-	if typeof(game.HttpGet) == "function" or pcall(function() return game:HttpGet(BASE_URL .. relPath) end) then
-		local okHttp, body = pcall(function()
-			return game:HttpGet(BASE_URL .. relPath .. "?t=" .. tostring(os.clock()))
-		end)
-		if okHttp and type(body) == "string" and #body > 0 then
-			src = stripBom(body)
-		end
+	local okHttp, body = pcall(function()
+		return game:HttpGet(BASE_URL .. relPath .. "?t=" .. tostring(os.clock()))
+	end)
+	if okHttp and type(body) == "string" and #body > 0 then
+		src = stripBom(body)
 	end
 
 	if not src then
@@ -88,6 +82,11 @@ local SidebarMod = loadModule("ui/Sidebar.luau")
 local TrainTab = loadModule("tabs/TrainTab.luau")
 local SystemTab = loadModule("tabs/SystemTab.luau")
 local UITab = loadModule("tabs/UITab.luau")
+
+local okThrowTab, ThrowTab = pcall(loadModule, "tabs/throwanimals/ThrowTab.luau")
+if not okThrowTab then
+	ThrowTab = nil
+end
 
 local okPlayerTab, PlayerTab = pcall(loadModule, "tabs/customers/PlayerTab.luau")
 if not okPlayerTab then
@@ -185,43 +184,69 @@ local function getTonedPalette(st, themeModule)
 	return normalizePalette(out)
 end
 
-local function __safeWindowNew(pg, st)
+local function safeWindowNew(pg, st)
 	local mod = WindowMod or rawget(_G, "WindowMod")
 	if type(mod) == "table" and type(mod.new) == "function" then
 		local ok, res = pcall(mod.new, pg, st)
 		if ok and type(res) == "table" then
 			return res
 		end
+		warn("[DivineHub] WindowMod.new failed:", tostring(res))
 	end
 	return { mainFrame = nil, navScroll = nil, contentScroll = nil }
 end
 
-local function __safeSidebarNew(navScroll, contentScroll)
+local function safeSidebarNew(navScroll, contentScroll)
 	local mod = SidebarMod or rawget(_G, "SidebarMod")
 	if type(mod) == "table" and type(mod.new) == "function" then
 		local ok, res = pcall(mod.new, navScroll, contentScroll)
 		if ok and type(res) == "table" then
 			return res
 		end
+		warn("[DivineHub] SidebarMod.new failed:", tostring(res))
 	end
+
+	local fallbackPages = {}
 	return {
 		navButtons = {},
-		routePages = {},
+		routePages = fallbackPages,
 		activeRoute = "Server",
-		createRoutePage = function()
+		createRoutePage = function(routeId: string)
 			local f = Instance.new("Frame")
+			f.Name = tostring(routeId) .. "Page"
 			f.BackgroundTransparency = 1
-			f.Size = UDim2.fromScale(1, 1)
+			f.Size = UDim2.new(1, 0, 0, 0)
+			f.AutomaticSize = Enum.AutomaticSize.Y
+			if typeof(contentScroll) == "Instance" then
+				f.Parent = contentScroll
+			end
+			fallbackPages[routeId] = f
 			return f
 		end,
-		createMainNavItem = function()
+		createMainNavItem = function(_routeId: string, titleText: string, _iconKey: string, order: number)
 			local b = Instance.new("TextButton")
-			b.Size = UDim2.new(1, 0, 0, 32)
+			b.LayoutOrder = order
+			b.Size = UDim2.new(1, -16, 0, 34)
+			b.Text = tostring(titleText or "")
+			b.TextColor3 = Color3.fromRGB(238, 241, 255)
+			b.BackgroundColor3 = Color3.fromRGB(38, 42, 62)
+			b.BorderSizePixel = 0
+			if typeof(navScroll) == "Instance" then
+				b.Parent = navScroll
+			end
 			return b
 		end,
-		createSubNavItem = function()
+		createSubNavItem = function(_routeId: string, labelText: string, _parentGroup: string, order: number)
 			local b = Instance.new("TextButton")
-			b.Size = UDim2.new(1, 0, 0, 28)
+			b.LayoutOrder = order
+			b.Size = UDim2.new(1, -16, 0, 28)
+			b.Text = "  • " .. tostring(labelText or "")
+			b.TextColor3 = Color3.fromRGB(180, 190, 220)
+			b.BackgroundColor3 = Color3.fromRGB(28, 31, 46)
+			b.BorderSizePixel = 0
+			if typeof(navScroll) == "Instance" then
+				b.Parent = navScroll
+			end
 			return b
 		end,
 		connectZigZagLines = function() end,
@@ -250,13 +275,8 @@ local components = (type(ComponentsMod) == "table" and type(ComponentsMod.new) =
 	end)
 	or {}
 
-__stepTrace("before WindowMod.new")
-local window = __safeWindowNew(playerGui, state)
-__stepTrace("after WindowMod.new | window=" .. type(window))
-
-__stepTrace("before SidebarMod.new")
-local sidebar = __safeSidebarNew(window and window.navScroll, window and window.contentScroll)
-__stepTrace("after SidebarMod.new | sidebar=" .. type(sidebar))
+local window = safeWindowNew(playerGui, state)
+local sidebar = safeSidebarNew(window and window.navScroll, window and window.contentScroll)
 
 local homePage = sidebar.createRoutePage("Home")
 local stealPage = sidebar.createRoutePage("Steal")
@@ -283,7 +303,7 @@ if type(sidebar.setGroupExpanded) == "function" then
 	pcall(sidebar.setGroupExpanded, "System", true)
 end
 
-local trainRefs, systemRefs, uiRefs, playerRefs
+local trainRefs, throwRefs, systemRefs, uiRefs, playerRefs
 local isProgrammaticScroll = false
 
 local function applyNavSelectionStyles(pal)
@@ -336,25 +356,6 @@ local function applyNavSelectionStyles(pal)
 			end
 		end
 	end
-end
-
-local function __setUiVisible(visible: boolean)
-	pcall(function()
-		local w = rawget(_G, "window") or window
-		if type(w) == "table" then
-			if typeof(w.mainFrame) == "Instance" then
-				w.mainFrame.Visible = visible
-			end
-			if typeof(w.screenGui) == "Instance" then
-				w.screenGui.Enabled = visible
-			elseif typeof(w.mainFrame) == "Instance" then
-				local sg = w.mainFrame:FindFirstAncestorOfClass("ScreenGui")
-				if sg then
-					sg.Enabled = visible
-				end
-			end
-		end
-	end)
 end
 
 local function applyAllStyles()
@@ -411,7 +412,8 @@ local function applyAllStyles()
 			if window.pageTitleLabel then window.pageTitleLabel.TextColor3 = pal.Text end
 			if window.statusPill then
 				window.statusPill.BackgroundColor3 = pal.BgCard
-				window.statusPill.TextColor3 = (state and state.autoTrainEnabled) and pal.Accent or pal.Muted
+				local activeFlag = (state and (state.autoTrainEnabled or state.autoThrowEnabled)) and true or false
+				window.statusPill.TextColor3 = activeFlag and pal.Accent or pal.Muted
 			end
 			if window.collapseBtn then
 				window.collapseBtn.BackgroundColor3 = pal.BgControl
@@ -485,6 +487,12 @@ local function applyAllStyles()
 			end
 		end
 
+		if throwRefs and type(throwRefs.infoCells) == "table" then
+			for _, infoCell in ipairs(throwRefs.infoCells) do
+				if infoCell then infoCell.TextColor3 = pal.Text end
+			end
+		end
+
 		if playerRefs and type(playerRefs.applyTheme) == "function" then
 			pcall(playerRefs.applyTheme)
 		end
@@ -524,29 +532,47 @@ local ctx = {
 	automation = automation,
 	components = components,
 	window = window,
+	sidebar = sidebar,
+	SidebarMod = SidebarMod,
 	applyDimGame = applyDimGame,
 	applyAllStyles = applyAllStyles,
 	loadModule = loadModule,
 }
-__setUiVisible(false)
 
 local function buildInfoPage(page: Instance, idxTag: string, titleText: string, cardTitle: string, routeId: string)
 	if type(components) == "table" then
 		if type(components.createSectionHeader) == "function" then
-			pcall(components.createSectionHeader, page, idxTag, titleText, 1)
+			local okH, errH = pcall(components.createSectionHeader, page, idxTag, titleText, 1)
+			if not okH then warn("[DivineHub] createSectionHeader failed:", tostring(errH)) end
 		end
 		if type(components.createSubGroupCard) == "function" then
-			pcall(components.createSubGroupCard, page, cardTitle, 2, routeId)
+			local okC, errC = pcall(components.createSubGroupCard, page, cardTitle, 2, routeId)
+			if not okC then warn("[DivineHub] createSubGroupCard failed:", tostring(errC)) end
 		end
 	end
 end
 
 buildInfoPage(homePage, "01", "NHÀ", "TỔNG QUAN", "Home")
 buildInfoPage(stealPage, "02", "TRỘM", "CHỨC NĂNG TRỘM", "Steal")
+
+if type(ThrowTab) == "table" and type(ThrowTab.build) == "function" then
+	local okTh, resTh = pcall(ThrowTab.build, stealPage, ctx)
+	if okTh then
+		throwRefs = resTh
+	else
+		warn("[DivineHub] ThrowTab.build failed:", tostring(resTh))
+	end
+end
+
 if type(TrainTab) == "table" and type(TrainTab.build) == "function" then
 	local okTrain, resTrain = pcall(TrainTab.build, farmPage, ctx)
-	if okTrain then trainRefs = resTrain end
+	if okTrain then
+		trainRefs = resTrain
+	else
+		warn("[DivineHub] TrainTab.build failed:", tostring(resTrain))
+	end
 end
+
 buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
 
 if type(PlayerTab) == "table" and type(PlayerTab.build) == "function" then
@@ -554,6 +580,7 @@ if type(PlayerTab) == "table" and type(PlayerTab.build) == "function" then
 	if okP then
 		playerRefs = resP
 	else
+		warn("[DivineHub] PlayerTab.build failed:", tostring(resP))
 		buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player")
 	end
 else
@@ -562,17 +589,23 @@ end
 
 if type(SystemTab) == "table" and type(SystemTab.build) == "function" then
 	local okSys, resSys = pcall(SystemTab.build, sysPage, ctx)
-	if okSys then systemRefs = resSys end
-end
-if type(UITab) == "table" and type(UITab.build) == "function" then
-	local okUi, resUi = pcall(UITab.build, uiPage, ctx)
-	if okUi then uiRefs = resUi end
+	if okSys then
+		systemRefs = resSys
+	else
+		warn("[DivineHub] SystemTab.build failed:", tostring(resSys))
+	end
 end
 
-__stepTrace("before applyAllStyles")
+if type(UITab) == "table" and type(UITab.build) == "function" then
+	local okUi, resUi = pcall(UITab.build, uiPage, ctx)
+	if okUi then
+		uiRefs = resUi
+	else
+		warn("[DivineHub] UITab.build failed:", tostring(resUi))
+	end
+end
+
 applyAllStyles()
-__stepTrace("after applyAllStyles")
-__setUiVisible(true)
 
 local function scrollToSystemSection(targetKey: string)
 	isProgrammaticScroll = true
@@ -690,7 +723,8 @@ if window and typeof(window.searchBox) == "Instance" and window.searchBox:IsA("T
 		end
 		local firstMatchRoute = nil
 		for _, entry in ipairs((type(components) == "table" and components.searchableEntries) or {}) do
-			local matched = string.find(tostring(entry.keyword or ""), q, 1, true) ~= nil
+			local kw = string.lower(tostring(entry.keyword or ""))
+			local matched = string.find(kw, q, 1, true) ~= nil
 			if entry.widget then entry.widget.Visible = matched end
 			if matched and not firstMatchRoute then
 				firstMatchRoute = entry.routeId
@@ -713,9 +747,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	end
 end)
 
-__stepTrace("before selectRoute")
 selectRoute("Server")
-__stepTrace("after selectRoute")
 
 task.spawn(function()
 	while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
@@ -740,6 +772,10 @@ task.spawn(function()
 			end
 		end
 
+		if throwRefs and type(throwRefs.refreshTelemetry) == "function" then
+			pcall(throwRefs.refreshTelemetry)
+		end
+
 		task.wait((type(StateMod) == "table" and tonumber(StateMod.DEFAULT_TRAIN_INTERVAL)) or 0.5)
 	end
 end)
@@ -751,5 +787,24 @@ task.spawn(function()
 			pcall(automation.tryUpgrade, "PlotUpgradeSign", "Plot_UpgradeFence")
 		end
 		task.wait((type(StateMod) == "table" and tonumber(StateMod.DEFAULT_UPGRADE_COOLDOWN)) or 1)
+	end
+end)
+
+local autoThrowBusy = false
+task.spawn(function()
+	while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
+		if state and state.autoThrowEnabled and not autoThrowBusy and type(automation) == "table" then
+			autoThrowBusy = true
+			pcall(function()
+				if (state.autoTpThrowSpot == nil or state.autoTpThrowSpot == true) and type(automation.teleportToThrowSpot) == "function" then
+					automation.teleportToThrowSpot()
+				end
+				if type(automation.stepAutoThrow) == "function" then
+					automation.stepAutoThrow(tonumber(state.throwTargetMarker) or 20)
+				end
+			end)
+			autoThrowBusy = false
+		end
+		task.wait(0.25)
 	end
 end)

@@ -1,12 +1,43 @@
 -- DivineHub/core/Automation.luau
 local Automation = {}
 
+local DEFAULT_BASE_POS = Vector3.new(-66, 2.7890734672546387, 1.5)
+local DEFAULT_THROW_POS = Vector3.new(-66.0, 2.5, 10.0)
+
+local function resolvePosition(inst: Instance?): Vector3?
+	if not inst then
+		return nil
+	end
+	if inst:IsA("BasePart") then
+		return inst.Position
+	end
+	if inst:IsA("Attachment") then
+		return inst.WorldPosition
+	end
+	if inst:IsA("Model") then
+		if inst.PrimaryPart then
+			return inst.PrimaryPart.Position
+		end
+		local ok, cf = pcall(function()
+			return inst:GetPivot()
+		end)
+		if ok and typeof(cf) == "CFrame" then
+			return cf.Position
+		end
+		local part = inst:FindFirstChildWhichIsA("BasePart", true)
+		if part then
+			return part.Position
+		end
+	end
+	return nil
+end
+
 function Automation.new(localPlayer, playerGui, remotes)
 	local self = {}
 	local latestBonusToken = nil
 	local latestBonusTs = nil
 
-	local bonusEvent = remotes:FindFirstChild("Training_Bonus")
+	local bonusEvent = remotes and remotes:FindFirstChild("Training_Bonus")
 	if bonusEvent and bonusEvent:IsA("RemoteEvent") then
 		bonusEvent.OnClientEvent:Connect(function(token, ts)
 			latestBonusToken = token
@@ -107,7 +138,7 @@ function Automation.new(localPlayer, playerGui, remotes)
 	end
 
 	function self.invokeRemoteFn(remoteName: string, ...): (boolean, any)
-		local rf = remotes:FindFirstChild(remoteName)
+		local rf = remotes and remotes:FindFirstChild(remoteName)
 		if not rf or not rf:IsA("RemoteFunction") then
 			return false, nil
 		end
@@ -178,6 +209,153 @@ function Automation.new(localPlayer, playerGui, remotes)
 			plot = self.readUpgradeSign("PlotUpgradeSign"),
 		}
 	end
+
+	-- Folder Ném riêng (tạo trong Workspace để gom/quản lý mốc ném & marker)
+	local throwFolder: Folder? = nil
+	local function ensureThrowFolder(): Folder?
+		if throwFolder and throwFolder.Parent then
+			return throwFolder
+		end
+		local existing = workspace:FindFirstChild("DivineThrowFolder")
+		if existing and existing:IsA("Folder") then
+			throwFolder = existing
+			return throwFolder
+		end
+		local ok, created = pcall(function()
+			local f = Instance.new("Folder")
+			f.Name = "DivineThrowFolder"
+			f.Parent = workspace
+
+			local anchor = Instance.new("Part")
+			anchor.Name = "ThrowSpotAnchor"
+			anchor.Anchored = true
+			anchor.CanCollide = false
+			anchor.Transparency = 1
+			anchor.Size = Vector3.new(2, 1, 2)
+			anchor.Position = DEFAULT_THROW_POS
+			anchor.Parent = f
+
+			local baseVal = Instance.new("Vector3Value")
+			baseVal.Name = "BasePos"
+			baseVal.Value = DEFAULT_BASE_POS
+			baseVal.Parent = f
+
+			local spotVal = Instance.new("Vector3Value")
+			spotVal.Name = "ThrowSpotPos"
+			spotVal.Value = DEFAULT_THROW_POS
+			spotVal.Parent = f
+
+			local distVal = Instance.new("NumberValue")
+			distVal.Name = "DistanceFromBase"
+			distVal.Value = (DEFAULT_THROW_POS - DEFAULT_BASE_POS).Magnitude
+			distVal.Parent = f
+
+			return f
+		end)
+		if ok and typeof(created) == "Instance" then
+			throwFolder = created
+		end
+		return throwFolder
+	end
+
+	function self.getThrowFolder(): Folder?
+		return ensureThrowFolder()
+	end
+
+	function self.getThrowSpotMetrics()
+		local lpp = workspace:FindFirstChild("LocalPlotProps")
+		local trainArea = lpp and lpp:FindFirstChild("TrainingArea")
+		local spotInst = trainArea and trainArea:FindFirstChild("TrainingSpot")
+		local spotPos = resolvePosition(spotInst) or DEFAULT_THROW_POS
+		local distance = (spotPos - DEFAULT_BASE_POS).Magnitude
+
+		local folder = ensureThrowFolder()
+		if folder then
+			local spotVal = folder:FindFirstChild("ThrowSpotPos")
+			local distVal = folder:FindFirstChild("DistanceFromBase")
+			local anchor = folder:FindFirstChild("ThrowSpotAnchor")
+			if spotVal and spotVal:IsA("Vector3Value") then spotVal.Value = spotPos end
+			if distVal and distVal:IsA("NumberValue") then distVal.Value = distance end
+			if anchor and anchor:IsA("Part") then anchor.Position = spotPos end
+		end
+
+		return {
+			spotInst = spotInst,
+			basePos = DEFAULT_BASE_POS,
+			spotPos = spotPos,
+			distance = distance,
+			folder = folder,
+		}
+	end
+
+	function self.teleportToThrowSpot(): (boolean, string)
+		local metrics = self.getThrowSpotMetrics()
+		local char = localPlayer and localPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp or not hrp:IsA("BasePart") then
+			return false, "Thiếu HumanoidRootPart"
+		end
+
+		local cf = CFrame.new(metrics.spotPos + Vector3.new(0, 3, 0))
+		if char:IsA("Model") then
+			pcall(function()
+				char:PivotTo(cf)
+			end)
+		end
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		hrp.CFrame = cf
+
+		return true, string.format("TP tới chỗ ném (cách Base %.1f studs)", metrics.distance)
+	end
+
+	function self.readThrowMarker()
+		local seq = playerGui and playerGui:FindFirstChild("ThrowSequence")
+		local meter = seq and seq:FindFirstChild("Meter")
+		local bar = meter and meter:FindFirstChild("Bar")
+		local marker = bar and bar:FindFirstChild("Marker")
+		local txtLbl = marker and marker:FindFirstChildWhichIsA("TextLabel", true)
+		local rawText = (txtLbl and txtLbl:IsA("TextLabel")) and tostring(txtLbl.Text) or ""
+		local numVal = tonumber(string.match(rawText, "%-?%d+"))
+		return {
+			exists = marker ~= nil,
+			rawText = rawText,
+			value = numVal,
+		}
+	end
+
+	function self.waitForThrowMarker(targetNum: number, timeoutSec: number?): boolean
+		local goal = tonumber(targetNum) or 20
+		local deadline = os.clock() + (tonumber(timeoutSec) or 4)
+		while os.clock() < deadline do
+			local m = self.readThrowMarker()
+			if m.value and m.value >= goal then
+				return true
+			end
+			task.wait(0.03)
+		end
+		return false
+	end
+
+	function self.stepAutoThrow(targetNum: number?)
+		local okStart = self.invokeRemoteFn("Throw_Start")
+		if not okStart then
+			return false
+		end
+		self.waitForThrowMarker(targetNum or 20, 3.5)
+		self.invokeRemoteFn("Throw_Complete")
+		self.invokeRemoteFn("Throw_Resolve")
+		return true
+	end
+
+	self.throw = {
+		getFolder = self.getThrowFolder,
+		getMetrics = self.getThrowSpotMetrics,
+		teleport = self.teleportToThrowSpot,
+		readMarker = self.readThrowMarker,
+		waitMarker = self.waitForThrowMarker,
+		step = self.stepAutoThrow,
+	}
 
 	return self
 end

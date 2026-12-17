@@ -1,4 +1,10 @@
 -- DivineHub/tabs/customers/PlayerTab.luau
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local VirtualUser = game:GetService("VirtualUser")
+
 local PlayerTab = {}
 
 local function toNum(val: any, fallback: number): number
@@ -7,6 +13,19 @@ local function toNum(val: any, fallback: number): number
 	end
 	local n = tonumber(val)
 	return (type(n) == "number" and n == n) and n or fallback
+end
+
+local function formatCommaInt(n: number): string
+	local rounded = math.floor(n + 0.5)
+	local sign = rounded < 0 and "-" or ""
+	local s = tostring(math.abs(rounded))
+	local rev = string.reverse(s)
+	local grouped = string.gsub(rev, "(%d%d%d)", "%1,")
+	grouped = string.reverse(grouped)
+	if string.sub(grouped, 1, 1) == "," then
+		grouped = string.sub(grouped, 2)
+	end
+	return sign .. grouped
 end
 
 local function resolveRowsModule(ctx)
@@ -24,42 +43,15 @@ local function resolveRowsModule(ctx)
 	return nil
 end
 
-local function attachBadgeToDropdown(dropdownBtn: any, badgeText: string?)
-	if not badgeText or badgeText == "" or typeof(dropdownBtn) ~= "Instance" then
-		return
-	end
-
-	local existing = dropdownBtn:FindFirstChild("ExtraCountBadge")
-	if existing then
-		existing:Destroy()
-	end
-
-	local badge = Instance.new("TextLabel")
-	badge.Name = "ExtraCountBadge"
-	badge.AnchorPoint = Vector2.new(1, 0.5)
-	badge.Position = UDim2.new(1, -22, 0.5, 0)
-	badge.Size = UDim2.fromOffset(22, 18)
-	badge.BackgroundColor3 = Color3.fromRGB(232, 98, 138)
-	badge.BackgroundTransparency = 0.22
-	badge.TextColor3 = Color3.fromRGB(255, 240, 246)
-	badge.Font = Enum.Font.GothamBold
-	badge.TextSize = 10
-	badge.Text = tostring(badgeText)
-	badge.ZIndex = dropdownBtn.ZIndex + 2
-	badge.Parent = dropdownBtn
-	Instance.new("UICorner", badge).CornerRadius = UDim.new(1, 0)
-end
-
-local function createMinRateWithOffControl(
+local function createCommaSliderRow(
 	parent: Instance,
 	rowsMod,
 	labelText: string,
 	minVal: number,
 	maxVal: number,
 	initialVal: number,
-	initialOff: boolean,
 	order: number,
-	onChanged: (number, boolean) -> (),
+	onChanged: (number) -> (),
 	showDivider: boolean?
 )
 	local row, syncSlider = rowsMod.createSliderRow(
@@ -71,55 +63,186 @@ local function createMinRateWithOffControl(
 		"",
 		order,
 		function(v)
-			onChanged(v, false)
+			onChanged(v)
 		end,
 		showDivider
 	)
 
 	for _, child in ipairs(row:GetChildren()) do
 		if child:IsA("TextBox") then
-			child.Visible = false
-		elseif child:IsA("TextButton") then
-			child.Position = UDim2.new(1, -64, 0.5, 0)
-			child.Size = UDim2.new(0.28, 0, 0, 4)
+			child.Text = formatCommaInt(initialVal)
+			child.FocusLost:Connect(function()
+				local raw = string.gsub(child.Text, ",", "")
+				local parsed = tonumber(raw)
+				if type(parsed) == "number" and parsed == parsed then
+					local clamped = math.clamp(parsed, minVal, maxVal)
+					if type(syncSlider) == "function" then
+						syncSlider(clamped)
+					end
+					child.Text = formatCommaInt(clamped)
+					onChanged(clamped)
+				else
+					child.Text = formatCommaInt(initialVal)
+				end
+			end)
 		end
 	end
 
-	local isOff = (initialOff == true)
-	local offBtn = Instance.new("TextButton")
-	offBtn.Name = "MinRateOffBtn"
-	offBtn.AnchorPoint = Vector2.new(1, 0.5)
-	offBtn.Position = UDim2.new(1, 0, 0.5, 0)
-	offBtn.Size = UDim2.fromOffset(52, 26)
-	offBtn.Font = Enum.Font.GothamBold
-	offBtn.TextSize = 11.5
-	offBtn.Text = isOff and "Off" or "On"
-	offBtn.BackgroundColor3 = Color3.fromRGB(50, 30, 46)
-	offBtn.TextColor3 = Color3.fromRGB(255, 240, 246)
-	offBtn.AutoButtonColor = false
-	offBtn.Parent = row
-	Instance.new("UICorner", offBtn).CornerRadius = UDim.new(0, 8)
+	return row
+end
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 1
-	stroke.Color = Color3.fromRGB(78, 48, 72)
-	stroke.Parent = offBtn
+local function startRuntimeControllers(state)
+	local localPlayer = Players.LocalPlayer
+	local connections: { RBXScriptConnection } = {}
+	local promptOriginals: { [ProximityPrompt]: number } = {}
+	local defaultWalkSpeed = 16
+	local lastJumpTick = 0
 
-	offBtn.MouseButton1Click:Connect(function()
-		isOff = not isOff
-		offBtn.Text = isOff and "Off" or "On"
-		if isOff and type(syncSlider) == "function" then
-			syncSlider(minVal)
+	local function getHumanoid(): Humanoid?
+		local char = localPlayer and localPlayer.Character
+		if not char then
+			return nil
 		end
-		onChanged(minVal, isOff)
-	end)
+		return char:FindFirstChildOfClass("Humanoid")
+	end
 
-	return row, offBtn
+	local function applySpeedNow()
+		local hum = getHumanoid()
+		if not hum then
+			return
+		end
+		if state.speedBoostEnabled == true then
+			local targetSpeed = math.max(0, toNum(state.walkSpeedValue, 1000))
+			if hum.WalkSpeed ~= targetSpeed then
+				hum.WalkSpeed = targetSpeed
+			end
+		elseif hum.WalkSpeed ~= defaultWalkSpeed then
+			hum.WalkSpeed = defaultWalkSpeed
+		end
+	end
+
+	local function applyPromptDuration(prompt: ProximityPrompt, instant: boolean)
+		if typeof(prompt) ~= "Instance" or not prompt:IsA("ProximityPrompt") then
+			return
+		end
+		if instant then
+			if promptOriginals[prompt] == nil then
+				promptOriginals[prompt] = prompt.HoldDuration
+			end
+			prompt.HoldDuration = 0
+		elseif promptOriginals[prompt] ~= nil then
+			prompt.HoldDuration = promptOriginals[prompt]
+			promptOriginals[prompt] = nil
+		end
+	end
+
+	local function syncAllPrompts(instant: boolean)
+		for _, desc in ipairs(workspace:GetDescendants()) do
+			if desc:IsA("ProximityPrompt") then
+				applyPromptDuration(desc, instant)
+			end
+		end
+	end
+
+	table.insert(connections, RunService.Heartbeat:Connect(function()
+		if state.speedBoostEnabled == true then
+			applySpeedNow()
+		end
+	end))
+
+	table.insert(connections, localPlayer.CharacterAdded:Connect(function(char)
+		task.defer(function()
+			local hum = char:FindFirstChildOfClass("Humanoid")
+			if hum then
+				defaultWalkSpeed = hum.WalkSpeed
+				if state.speedBoostEnabled == true then
+					hum.WalkSpeed = math.max(0, toNum(state.walkSpeedValue, 1000))
+				end
+			end
+		end)
+	end))
+
+	table.insert(connections, UserInputService.JumpRequest:Connect(function()
+		if state.infJumpEnabled ~= true then
+			return
+		end
+		local now = os.clock()
+		if now - lastJumpTick < 0.12 then
+			return
+		end
+		lastJumpTick = now
+		local hum = getHumanoid()
+		if hum and hum.Health > 0 then
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end))
+
+	table.insert(connections, ProximityPromptService.PromptShown:Connect(function(prompt)
+		if state.instantPromptEnabled == true then
+			applyPromptDuration(prompt, true)
+		end
+	end))
+
+	table.insert(connections, workspace.DescendantAdded:Connect(function(inst)
+		if state.instantPromptEnabled == true and inst:IsA("ProximityPrompt") then
+			applyPromptDuration(inst, true)
+		end
+	end))
+
+	if localPlayer and typeof(localPlayer.Idled) == "RBXScriptSignal" then
+		table.insert(connections, localPlayer.Idled:Connect(function()
+			if state.antiAfkEnabled ~= true then
+				return
+			end
+			pcall(function()
+				VirtualUser:CaptureController()
+				VirtualUser:ClickButton2(Vector2.new())
+			end)
+		end))
+	end
+
+	applySpeedNow()
+	if state.instantPromptEnabled == true then
+		syncAllPrompts(true)
+	end
+
+	return {
+		applySpeedNow = applySpeedNow,
+		syncAllPrompts = syncAllPrompts,
+		destroy = function()
+			for _, conn in ipairs(connections) do
+				pcall(function()
+					conn:Disconnect()
+				end)
+			end
+			table.clear(connections)
+			syncAllPrompts(false)
+			table.clear(promptOriginals)
+		end,
+	}
 end
 
 function PlayerTab.build(parentPage: Instance, ctx)
 	local state = (type(ctx) == "table" and type(ctx.state) == "table") and ctx.state or {}
 	local rowsMod = resolveRowsModule(ctx)
+
+	if state.speedBoostEnabled == nil then
+		state.speedBoostEnabled = false
+	end
+	if state.walkSpeedValue == nil then
+		state.walkSpeedValue = 1000
+	end
+	if state.infJumpEnabled == nil then
+		state.infJumpEnabled = false
+	end
+	if state.instantPromptEnabled == nil then
+		state.instantPromptEnabled = true
+	end
+	if state.antiAfkEnabled == nil then
+		state.antiAfkEnabled = true
+	end
+
+	local runtime = startRuntimeControllers(state)
 
 	local rootHolder = Instance.new("Frame")
 	rootHolder.Name = "PlayerTabRoot"
@@ -130,139 +253,70 @@ function PlayerTab.build(parentPage: Instance, ctx)
 	rootHolder.Parent = parentPage
 
 	local rootLayout = Instance.new("UIListLayout")
-	rootLayout.Padding = UDim.new(0, 12)
+	rootLayout.Padding = UDim.new(0, 10)
 	rootLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	rootLayout.Parent = rootHolder
 
-	local sections = {}
+	local moveSec = Instance.new("Frame")
+	moveSec.Name = "Section_PlayerMove"
+	moveSec.LayoutOrder = 1
+	moveSec.Size = UDim2.new(1, 0, 0, 0)
+	moveSec.AutomaticSize = Enum.AutomaticSize.Y
+	moveSec.BackgroundTransparency = 1
+	moveSec.Parent = rootHolder
+
+	local moveLayout = Instance.new("UIListLayout")
+	moveLayout.Padding = UDim.new(0, 6)
+	moveLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	moveLayout.Parent = moveSec
 
 	if type(rowsMod) == "table" then
-		-- 01 ESP
-		local espSec = Instance.new("Frame")
-		espSec.Name = "Section_PlayerESP"
-		espSec.LayoutOrder = 1
-		espSec.Size = UDim2.new(1, 0, 0, 0)
-		espSec.AutomaticSize = Enum.AutomaticSize.Y
-		espSec.BackgroundTransparency = 1
-		espSec.Parent = rootHolder
-		sections.PlayerESP = espSec
-
-		local espLayout = Instance.new("UIListLayout")
-		espLayout.Padding = UDim.new(0, 6)
-		espLayout.SortOrder = Enum.SortOrder.LayoutOrder
-		espLayout.Parent = espSec
-
-		rowsMod.createGroupHeader(espSec, "01", "ESP", 1)
-
-		local _, outsideBody = rowsMod.createCollapsibleGroup(espSec, "TRỨNG NGOÀI BÃI", "◉", 2, true)
-		rowsMod.createToggleRow(outsideBody, "ESP trứng", state.espEggEnabled == true, 1, function(v)
-			state.espEggEnabled = v
-		end, true)
-
-		local _, showBtn = rowsMod.createDropdownRow(outsideBody, "Hiện", { "Tên", "Khoảng cách", "Giá trị" }, 1, 2, function(opt)
-			state.espShowMode = opt
-		end, true)
-		attachBadgeToDropdown(showBtn, "+2")
-
-		local _, rarityBtn = rowsMod.createDropdownRow(outsideBody, "Độ hiếm", { "Divine", "Mythic", "Legendary", "Rare", "Common" }, 1, 3, function(opt)
-			state.espRarity = opt
-		end, true)
-		attachBadgeToDropdown(rarityBtn, "+4")
-
-		rowsMod.createDropdownRow(outsideBody, "Đột biến", { "Không có", "Gold", "Diamond", "Rainbow" }, 1, 4, function(opt)
-			state.espMutation = opt
-		end, true)
-
-		createMinRateWithOffControl(
-			outsideBody,
-			rowsMod,
-			"Giá trị /s tối thiểu",
-			0,
-			1000,
-			toNum(state.espMinRate, 0),
-			state.espMinRateOff ~= false,
-			5,
-			function(val, offState)
-				state.espMinRate = val
-				state.espMinRateOff = offState
-			end,
-			true
-		)
-
-		rowsMod.createToggleRow(outsideBody, "Cỡ cố định", state.espFixedSize == true, 6, function(v)
-			state.espFixedSize = v
-		end, false)
-
-		local _, otherBody = rowsMod.createCollapsibleGroup(espSec, "KHÁC", "◎", 3, true)
-		rowsMod.createToggleRow(otherBody, "ESP trứng trong chuồng", state.espCoopEggEnabled == true, 1, function(v)
-			state.espCoopEggEnabled = v
-		end, false)
-
-		-- 02 DI CHUYỂN
-		local moveSec = Instance.new("Frame")
-		moveSec.Name = "Section_PlayerMove"
-		moveSec.LayoutOrder = 2
-		moveSec.Size = UDim2.new(1, 0, 0, 0)
-		moveSec.AutomaticSize = Enum.AutomaticSize.Y
-		moveSec.BackgroundTransparency = 1
-		moveSec.Parent = rootHolder
-		sections.PlayerMove = moveSec
-
-		local moveLayout = Instance.new("UIListLayout")
-		moveLayout.Padding = UDim.new(0, 6)
-		moveLayout.SortOrder = Enum.SortOrder.LayoutOrder
-		moveLayout.Parent = moveSec
-
 		rowsMod.createGroupHeader(moveSec, "02", "DI CHUYỂN", 1)
 
-		local _, speedBody = rowsMod.createCollapsibleGroup(moveSec, "TỐC ĐỘ & NHẢY", "➤", 2, false)
-		rowsMod.createToggleRow(speedBody, "Tăng tốc chạy", state.speedBoostEnabled == true, 1, function(v)
-			state.speedBoostEnabled = v
+		local _, moveBody = rowsMod.createCollapsibleGroup(moveSec, "DI CHUYỂN", "⇄", 2, true)
+
+		rowsMod.createToggleRow(moveBody, "Tăng tốc", state.speedBoostEnabled == true, 1, function(v)
+			state.speedBoostEnabled = (v == true)
+			runtime.applySpeedNow()
 		end, true)
-		rowsMod.createSliderRow(speedBody, "Tốc độ di chuyển", 16, 120, toNum(state.walkSpeedValue, 28), "", 2, function(v)
+
+		createCommaSliderRow(moveBody, rowsMod, "Tăng tốc", 16, 1000, toNum(state.walkSpeedValue, 1000), 2, function(v)
 			state.walkSpeedValue = v
+			runtime.applySpeedNow()
 		end, true)
-		rowsMod.createToggleRow(speedBody, "Nhảy cao", state.highJumpEnabled == true, 3, function(v)
-			state.highJumpEnabled = v
+
+		rowsMod.createToggleRow(moveBody, "Nhảy vô hạn", state.infJumpEnabled == true, 3, function(v)
+			state.infJumpEnabled = (v == true)
 		end, false)
 
-		-- 03 CHIẾN ĐẤU
-		local combatSec = Instance.new("Frame")
-		combatSec.Name = "Section_PlayerCombat"
-		combatSec.LayoutOrder = 3
-		combatSec.Size = UDim2.new(1, 0, 0, 0)
-		combatSec.AutomaticSize = Enum.AutomaticSize.Y
-		combatSec.BackgroundTransparency = 1
-		combatSec.Parent = rootHolder
-		sections.PlayerCombat = combatSec
+		local _, protectBody = rowsMod.createCollapsibleGroup(moveSec, "BẢO VỆ", "🛡", 3, true)
 
-		local combatLayout = Instance.new("UIListLayout")
-		combatLayout.Padding = UDim.new(0, 6)
-		combatLayout.SortOrder = Enum.SortOrder.LayoutOrder
-		combatLayout.Parent = combatSec
-
-		rowsMod.createGroupHeader(combatSec, "03", "CHIẾN ĐẤU", 1)
-
-		local _, combatBody = rowsMod.createCollapsibleGroup(combatSec, "TỰ ĐỘNG & PHÒNG THỦ", "⚔", 2, false)
-		rowsMod.createToggleRow(combatBody, "Tự động đánh", state.autoAttackEnabled == true, 1, function(v)
-			state.autoAttackEnabled = v
+		rowsMod.createToggleRow(protectBody, "Prompt tức thì", state.instantPromptEnabled == true, 1, function(v)
+			local enabled = (v == true)
+			state.instantPromptEnabled = enabled
+			runtime.syncAllPrompts(enabled)
 		end, true)
-		rowsMod.createToggleRow(combatBody, "Chống đẩy lùi", state.antiKnockbackEnabled == true, 2, function(v)
-			state.antiKnockbackEnabled = v
+
+		rowsMod.createToggleRow(protectBody, "Anti AFK", state.antiAfkEnabled == true, 2, function(v)
+			state.antiAfkEnabled = (v == true)
 		end, false)
 
 		if type(rowsMod.applyTheme) == "function" then
 			rowsMod.applyTheme()
 		end
 	elseif type(ctx) == "table" and type(ctx.components) == "table" then
-		ctx.components.createSectionHeader(rootHolder, "01", "ESP", 1)
-		ctx.components.createSubGroupCard(rootHolder, "TRỨNG NGOÀI BÃI", 2, "Player")
+		ctx.components.createSectionHeader(moveSec, "02", "DI CHUYỂN", 1)
+		ctx.components.createSubGroupCard(moveSec, "DI CHUYỂN", 2, "Player")
+		ctx.components.createSubGroupCard(moveSec, "BẢO VỆ", 3, "Player")
 	end
 
 	return {
 		section = rootHolder,
-		sections = sections,
+		sections = {
+			PlayerMove = moveSec,
+		},
 		applyTheme = (type(rowsMod) == "table" and rowsMod.applyTheme) or nil,
+		destroy = runtime.destroy,
 	}
 end
 

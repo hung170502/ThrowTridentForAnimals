@@ -1,76 +1,88 @@
 -- DivineHub/tabs/system/UI.luau
 local UIMod = {}
 
-function UIMod.build(parentPage, ctx, orderBase: number)
-	local comp = ctx.components
+function UIMod.build(parentPage, ctx, rows, orderBase: number)
 	local state = ctx.state
+	local themeMod = ctx.theme
+	local palettes = themeMod.Palettes or {}
 
-	local card = Instance.new("Frame")
-	card.Name = "UICard"
-	card.LayoutOrder = orderBase
-	card.Size = UDim2.new(1, 0, 0, 0)
-	card.AutomaticSize = Enum.AutomaticSize.Y
-	card.BorderSizePixel = 0
-	card.Parent = parentPage
-	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+	state.uiScalePercent = state.uiScalePercent or 100
+	state.opacityPercent = state.opacityPercent or 96
+	state.hueTone = state.hueTone or 40
+	state.dimGamePercent = state.dimGamePercent or 55
+	state.showStealHud = (state.showStealHud ~= false)
+	state.showFinderHud = (state.showFinderHud ~= false)
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 1
-	stroke.Parent = card
+	local section = Instance.new("Frame")
+	section.Name = "Section_UI"
+	section.LayoutOrder = orderBase
+	section.Size = UDim2.new(1, 0, 0, 0)
+	section.AutomaticSize = Enum.AutomaticSize.Y
+	section.BackgroundTransparency = 1
+	section.Parent = parentPage
 
-	local pad = Instance.new("UIPadding")
-	pad.PaddingTop = UDim.new(0, 10)
-	pad.PaddingBottom = UDim.new(0, 10)
-	pad.PaddingLeft = UDim.new(0, 14)
-	pad.PaddingRight = UDim.new(0, 14)
-	pad.Parent = card
+	local secLayout = Instance.new("UIListLayout")
+	secLayout.Padding = UDim.new(0, 6)
+	secLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	secLayout.Parent = section
 
-	local list = Instance.new("UIListLayout")
-	list.Padding = UDim.new(0, 8)
-	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Parent = card
+	rows.createGroupHeader(section, "04", "GIAO DIỆN", 1)
 
-	local titleLbl = Instance.new("TextLabel")
-	titleLbl.LayoutOrder = 1
-	titleLbl.Size = UDim2.new(1, 0, 0, 20)
-	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = Enum.Font.GothamBold
-	titleLbl.TextSize = 12
-	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-	titleLbl.Text = "# GIAO DIỆN"
-	titleLbl.Parent = card
+	local _, uiBody = rows.createCollapsibleGroup(section, "GIAO DIỆN", "⊞", 2, true)
 
-	comp.createRowKeybind(card, "Hiện / ẩn UI", state.toggleKey, 2, "UI", function(kc)
+	rows.createSliderRow(uiBody, "Tỉ lệ UI", 50, 150, state.uiScalePercent, "%", 1, function(v)
+		state.uiScalePercent = v
+		if ctx.window and ctx.window.mainFrame then
+			local sc = ctx.window.mainFrame:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", ctx.window.mainFrame)
+			sc.Scale = v / 100
+		end
+	end, true)
+
+	rows.createKeybindRow(uiBody, "Hiện / ẩn UI", state.toggleKey or Enum.KeyCode.LeftControl, 2, function(kc)
 		state.toggleKey = kc
-	end)
+	end, true)
 
-	comp.createRowSlider(card, "Độ mờ UI", 45, 100, state.opacityPercent or 92, "%", 3, "UI", function(v)
+	rows.createSliderRow(uiBody, "Độ mờ", 0, 100, state.opacityPercent, "%", 3, function(v)
 		state.opacityPercent = v
 		if type(ctx.applyAllStyles) == "function" then
 			ctx.applyAllStyles()
 		end
-	end)
+	end, true)
 
-	comp.createRowSlider(card, "Làm tối game", 0, 100, state.dimGamePercent or 0, "%", 4, "UI", function(v)
+	rows.createSliderRow(uiBody, "Tông màu", 0, 100, state.hueTone, "", 4, function(v)
+		state.hueTone = v
+		if type(ctx.applyAllStyles) == "function" then
+			ctx.applyAllStyles()
+		end
+	end, true)
+
+	rows.createSliderRow(uiBody, "Làm tối game", 0, 100, state.dimGamePercent, "%", 5, function(v)
 		state.dimGamePercent = v
 		if type(ctx.applyDimGame) == "function" then
 			ctx.applyDimGame()
 		end
-	end)
+	end, false)
 
-	local function applyTheme()
-		local pal = ctx.theme.getActivePalette(state)
-		card.BackgroundColor3 = pal.BgCard
-		stroke.Color = pal.Line
-		titleLbl.TextColor3 = pal.Text
-	end
+	local _, paletteBody = rows.createCollapsibleGroup(section, "GIAO DIỆN MÀU", "◉", 3, true)
 
-	applyTheme()
+	rows.createPaletteGrid(paletteBody, palettes, 1, function(idx)
+		state.paletteIndex = idx
+		if type(ctx.applyAllStyles) == "function" then
+			ctx.applyAllStyles()
+		end
+	end, false)
 
-	return {
-		section = card,
-		applyTheme = applyTheme,
-	}
+	local _, hudBody = rows.createCollapsibleGroup(section, "HUD GAME", "☆", 4, true)
+
+	rows.createToggleRow(hudBody, "Nút bảng trộm trên HUD game", state.showStealHud, 1, function(v)
+		state.showStealHud = v
+	end, true)
+
+	rows.createToggleRow(hudBody, "Nút Chilli Finder trên HUD game", state.showFinderHud, 2, function(v)
+		state.showFinderHud = v
+	end, false)
+
+	return { section = section }
 end
 
 return UIMod

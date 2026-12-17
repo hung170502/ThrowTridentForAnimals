@@ -1,129 +1,111 @@
 -- DivineHub/tabs/system/Optimize.luau
 local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
 
 local OptimizeMod = {}
 
-function OptimizeMod.build(parentPage, ctx, orderBase: number)
-	local lowFps = false
-	local noShadows = false
+function OptimizeMod.build(parentPage, ctx, rows, orderBase: number)
+	local lowGraphics = false
+	local optimizeModes = { "Cân bằng", "Siêu nhẹ", "Tối đa" }
+	local disable3D = false
+	local bgColors = { "Đen", "Tối xanh", "Xám" }
+	local hideGameUi = false
+	local fpsCap = 360
+	local showFpsPing = true
+	local hideOthersBase = true
+	local hideMyBase = true
 
-	local card = Instance.new("Frame")
-	card.Name = "OptimizeCard"
-	card.LayoutOrder = orderBase
-	card.Size = UDim2.new(1, 0, 0, 0)
-	card.AutomaticSize = Enum.AutomaticSize.Y
-	card.BorderSizePixel = 0
-	card.Parent = parentPage
-	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+	local section = Instance.new("Frame")
+	section.Name = "Section_Optimize"
+	section.LayoutOrder = orderBase
+	section.Size = UDim2.new(1, 0, 0, 0)
+	section.AutomaticSize = Enum.AutomaticSize.Y
+	section.BackgroundTransparency = 1
+	section.Parent = parentPage
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 1
-	stroke.Parent = card
+	local secLayout = Instance.new("UIListLayout")
+	secLayout.Padding = UDim.new(0, 6)
+	secLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	secLayout.Parent = section
 
-	local pad = Instance.new("UIPadding")
-	pad.PaddingTop = UDim.new(0, 10)
-	pad.PaddingBottom = UDim.new(0, 10)
-	pad.PaddingLeft = UDim.new(0, 14)
-	pad.PaddingRight = UDim.new(0, 14)
-	pad.Parent = card
+	rows.createGroupHeader(section, "03", "TỐI ƯU", 1)
 
-	local list = Instance.new("UIListLayout")
-	list.Padding = UDim.new(0, 8)
-	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Parent = card
+	local _, gfxBody = rows.createCollapsibleGroup(section, "ĐỒ HỌA", "◎", 2, true)
 
-	local titleLbl = Instance.new("TextLabel")
-	titleLbl.LayoutOrder = 1
-	titleLbl.Size = UDim2.new(1, 0, 0, 20)
-	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = Enum.Font.GothamBold
-	titleLbl.TextSize = 12
-	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-	titleLbl.Text = "# TỐI ƯU"
-	titleLbl.Parent = card
-
-	local fpsBtn = Instance.new("TextButton")
-	fpsBtn.LayoutOrder = 2
-	fpsBtn.Size = UDim2.new(1, 0, 0, 28)
-	fpsBtn.Font = Enum.Font.GothamMedium
-	fpsBtn.TextSize = 12
-	fpsBtn.Text = "Chế độ nhẹ (Boost FPS): TẮT"
-	fpsBtn.BorderSizePixel = 0
-	fpsBtn.AutoButtonColor = false
-	fpsBtn.Parent = card
-	Instance.new("UICorner", fpsBtn).CornerRadius = UDim.new(0, 8)
-
-	fpsBtn.MouseButton1Click:Connect(function()
-		lowFps = not lowFps
-		fpsBtn.Text = "Chế độ nhẹ (Boost FPS): " .. (lowFps and "BẬT" or "TẮT")
+	rows.createToggleRow(gfxBody, "Đồ họa thấp", lowGraphics, 1, function(v)
+		lowGraphics = v
 		pcall(function()
-			settings().Rendering.QualityLevel = lowFps and Enum.QualityLevel.Level01 or Enum.QualityLevel.Automatic
+			settings().Rendering.QualityLevel = v and Enum.QualityLevel.Level01 or Enum.QualityLevel.Automatic
+			Lighting.GlobalShadows = not v
 		end)
-	end)
+	end, true)
 
-	local shadowBtn = Instance.new("TextButton")
-	shadowBtn.LayoutOrder = 3
-	shadowBtn.Size = UDim2.new(1, 0, 0, 28)
-	shadowBtn.Font = Enum.Font.GothamMedium
-	shadowBtn.TextSize = 12
-	shadowBtn.Text = "Tắt đổ bóng: TẮT"
-	shadowBtn.BorderSizePixel = 0
-	shadowBtn.AutoButtonColor = false
-	shadowBtn.Parent = card
-	Instance.new("UICorner", shadowBtn).CornerRadius = UDim.new(0, 8)
-
-	shadowBtn.MouseButton1Click:Connect(function()
-		noShadows = not noShadows
-		shadowBtn.Text = "Tắt đổ bóng: " .. (noShadows and "BẬT" or "TẮT")
+	rows.createDropdownRow(gfxBody, "Chế độ tối ưu", optimizeModes, 1, 2, function(_, idx)
 		pcall(function()
-			Lighting.GlobalShadows = not noShadows
-		end)
-	end)
-
-	local cleanBtn = Instance.new("TextButton")
-	cleanBtn.LayoutOrder = 4
-	cleanBtn.Size = UDim2.new(1, 0, 0, 28)
-	cleanBtn.Font = Enum.Font.GothamMedium
-	cleanBtn.TextSize = 12
-	cleanBtn.Text = "Dọn hiệu ứng / hạt tạm"
-	cleanBtn.BorderSizePixel = 0
-	cleanBtn.AutoButtonColor = false
-	cleanBtn.Parent = card
-	Instance.new("UICorner", cleanBtn).CornerRadius = UDim.new(0, 8)
-
-	cleanBtn.MouseButton1Click:Connect(function()
-		local count = 0
-		for _, inst in ipairs(workspace:GetDescendants()) do
-			if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") then
-				inst.Enabled = false
-				count += 1
-			end
-		end
-		cleanBtn.Text = "Đã tắt " .. tostring(count) .. " hiệu ứng"
-		task.delay(1.3, function()
-			if cleanBtn.Parent then
-				cleanBtn.Text = "Dọn hiệu ứng / hạt tạm"
+			if idx == 2 then
+				Lighting.GlobalShadows = false
+				settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+			elseif idx == 3 then
+				Lighting.GlobalShadows = false
+				settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+			else
+				Lighting.GlobalShadows = true
+				settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
 			end
 		end)
-	end)
+	end, true)
 
-	local function applyTheme()
-		local pal = ctx.theme.getActivePalette(ctx.state)
-		card.BackgroundColor3 = pal.BgCard
-		stroke.Color = pal.Line
-		titleLbl.TextColor3 = pal.Text
-		for _, b in ipairs({ fpsBtn, shadowBtn, cleanBtn }) do
-			b.BackgroundColor3 = pal.BgControl
-			b.TextColor3 = pal.Text
+	rows.createToggleRow(gfxBody, "Tắt render 3D", disable3D, 3, function(v)
+		disable3D = v
+		pcall(function()
+			RunService:Set3dRenderingEnabled(not v)
+		end)
+	end, true)
+
+	rows.createDropdownRow(gfxBody, "Màu nền", bgColors, 1, 4, function()
+		if type(ctx.applyAllStyles) == "function" then
+			ctx.applyAllStyles()
 		end
-	end
+	end, true)
 
-	applyTheme()
+	rows.createToggleRow(gfxBody, "Ẩn UI game", hideGameUi, 5, function(v)
+		hideGameUi = v
+		pcall(function()
+			local starterGui = game:GetService("StarterGui")
+			starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, not v)
+		end)
+	end, false)
 
-	return {
-		section = card,
-		applyTheme = applyTheme,
-	}
+	local _, fpsBody = rows.createCollapsibleGroup(section, "KHUNG HÌNH", "◔", 3, true)
+
+	rows.createSliderRow(fpsBody, "Giới hạn FPS", 30, 360, fpsCap, "", 1, function(v)
+		fpsCap = v
+		if typeof(setfpscap) == "function" then
+			pcall(setfpscap, v)
+		end
+	end, true)
+
+	rows.createToggleRow(fpsBody, "Hiện FPS và ping", showFpsPing, 2, function(v)
+		showFpsPing = v
+		pcall(function()
+			local perf = game:GetService("StarterGui"):FindFirstChild("PerformanceStats")
+			if perf then
+				perf.Enabled = v
+			end
+		end)
+	end, false)
+
+	local _, basesBody = rows.createCollapsibleGroup(section, "BASES", "▼", 4, true)
+
+	rows.createToggleRow(basesBody, "Ẩn pet và trứng của người khác", hideOthersBase, 1, function(v)
+		hideOthersBase = v
+	end, true)
+
+	rows.createToggleRow(basesBody, "Ẩn pet và trứng của tôi", hideMyBase, 2, function(v)
+		hideMyBase = v
+	end, false)
+
+	return { section = section }
 end
 
 return OptimizeMod

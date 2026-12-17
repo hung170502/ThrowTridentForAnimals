@@ -13,8 +13,6 @@ function SystemAssembler.assemble(parentPage, ctx)
 	assert(type(ctx.loadModule) == "function", "Cần ctx.loadModule để nạp các file lẻ")
 
 	local RowsMod = ctx.loadModule("tabs/system/Rows.luau")
-	assert(type(RowsMod) == "table" and type(RowsMod.new) == "function", "Rows.luau không hợp lệ")
-
 	local rows = RowsMod.new(ctx.theme, ctx.state, ctx.applyAllStyles)
 	local sections = {}
 

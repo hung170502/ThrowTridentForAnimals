@@ -6,88 +6,43 @@ local GuiService = game:GetService("GuiService")
 
 local ServerMod = {}
 
-function ServerMod.build(parentPage, ctx, orderBase: number)
+function ServerMod.build(parentPage, ctx, rows, orderBase: number)
 	local localPlayer = Players.LocalPlayer
-	local serverModes = { "Ít người nhất", "Ngẫu nhiên", "Đông người" }
+	local modes = { "Ít người nhất", "Ngẫu nhiên", "Đông người" }
 	local modeIdx = 1
 	local targetJobId = ""
 	local autoRejoin = false
 	local autoLoad = false
 
-	local card = Instance.new("Frame")
-	card.Name = "ServerCard"
-	card.LayoutOrder = orderBase
-	card.Size = UDim2.new(1, 0, 0, 0)
-	card.AutomaticSize = Enum.AutomaticSize.Y
-	card.BorderSizePixel = 0
-	card.Parent = parentPage
-	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+	local section = Instance.new("Frame")
+	section.Name = "Section_Server"
+	section.LayoutOrder = orderBase
+	section.Size = UDim2.new(1, 0, 0, 0)
+	section.AutomaticSize = Enum.AutomaticSize.Y
+	section.BackgroundTransparency = 1
+	section.Parent = parentPage
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 1
-	stroke.Parent = card
+	local secLayout = Instance.new("UIListLayout")
+	secLayout.Padding = UDim.new(0, 6)
+	secLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	secLayout.Parent = section
 
-	local pad = Instance.new("UIPadding")
-	pad.PaddingTop = UDim.new(0, 10)
-	pad.PaddingBottom = UDim.new(0, 10)
-	pad.PaddingLeft = UDim.new(0, 14)
-	pad.PaddingRight = UDim.new(0, 14)
-	pad.Parent = card
+	local _, serverBody = rows.createCollapsibleGroup(section, "SERVER", "[]", 1, true)
 
-	local list = Instance.new("UIListLayout")
-	list.Padding = UDim.new(0, 8)
-	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Parent = card
+	local shortJob = string.sub(tostring(game.JobId), 1, 13)
+	rows.createSublineInfo(
+		serverBody,
+		string.format("| %d / %d players  -  %s", #Players:GetPlayers(), Players.MaxPlayers, shortJob),
+		1,
+		true
+	)
 
-	local titleLbl = Instance.new("TextLabel")
-	titleLbl.LayoutOrder = 1
-	titleLbl.Size = UDim2.new(1, 0, 0, 20)
-	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = Enum.Font.GothamBold
-	titleLbl.TextSize = 12
-	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-	titleLbl.Text = "# SERVER"
-	titleLbl.Parent = card
+	rows.createDropdownRow(serverBody, "Đổi sang", modes, modeIdx, 2, function(_, idx)
+		modeIdx = idx
+	end, true)
 
-	local infoLbl = Instance.new("TextLabel")
-	infoLbl.LayoutOrder = 2
-	infoLbl.Size = UDim2.new(1, 0, 0, 18)
-	infoLbl.BackgroundTransparency = 1
-	infoLbl.Font = Enum.Font.Gotham
-	infoLbl.TextSize = 11.5
-	infoLbl.TextXAlignment = Enum.TextXAlignment.Left
-	infoLbl.Text = string.format("| %d/%d players  -  %s", #Players:GetPlayers(), Players.MaxPlayers, string.sub(tostring(game.JobId), 1, 13))
-	infoLbl.Parent = card
-
-	local switchBtn = Instance.new("TextButton")
-	switchBtn.LayoutOrder = 3
-	switchBtn.Size = UDim2.new(1, 0, 0, 28)
-	switchBtn.Font = Enum.Font.GothamMedium
-	switchBtn.TextSize = 12
-	switchBtn.Text = "Đổi sang: " .. serverModes[modeIdx]
-	switchBtn.BorderSizePixel = 0
-	switchBtn.AutoButtonColor = false
-	switchBtn.Parent = card
-	Instance.new("UICorner", switchBtn).CornerRadius = UDim.new(0, 8)
-
-	switchBtn.MouseButton1Click:Connect(function()
-		modeIdx = (modeIdx % #serverModes) + 1
-		switchBtn.Text = "Đổi sang: " .. serverModes[modeIdx]
-	end)
-
-	local hopBtn = Instance.new("TextButton")
-	hopBtn.LayoutOrder = 4
-	hopBtn.Size = UDim2.new(1, 0, 0, 28)
-	hopBtn.Font = Enum.Font.GothamMedium
-	hopBtn.TextSize = 12
-	hopBtn.Text = "Đổi server"
-	hopBtn.BorderSizePixel = 0
-	hopBtn.AutoButtonColor = false
-	hopBtn.Parent = card
-	Instance.new("UICorner", hopBtn).CornerRadius = UDim.new(0, 8)
-
-	hopBtn.MouseButton1Click:Connect(function()
-		hopBtn.Text = "Đang tìm server..."
+	rows.createPillButton(serverBody, "Đổi server", "Đổi server", 3, function(btn)
+		btn.Text = "Đang tìm..."
 		local ok, data = pcall(function()
 			local url = string.format("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100", game.PlaceId)
 			return HttpService:JSONDecode(game:HttpGet(url))
@@ -100,54 +55,44 @@ function ServerMod.build(parentPage, ctx, orderBase: number)
 				end
 			end
 		end
-		hopBtn.Text = "Đổi server"
-	end)
+		btn.Text = "Đổi server"
+	end, false, true)
 
-	local jobBox = Instance.new("TextBox")
-	jobBox.LayoutOrder = 5
-	jobBox.Size = UDim2.new(1, 0, 0, 28)
-	jobBox.Font = Enum.Font.Gotham
-	jobBox.TextSize = 11.5
-	jobBox.PlaceholderText = "Dán Job ID để vào server đó"
-	jobBox.Text = ""
-	jobBox.ClearTextOnFocus = false
-	jobBox.BorderSizePixel = 0
-	jobBox.Parent = card
-	Instance.new("UICorner", jobBox).CornerRadius = UDim.new(0, 8)
-	jobBox:GetPropertyChangedSignal("Text"):Connect(function()
-		targetJobId = string.gsub(jobBox.Text, "%s+", "")
-	end)
+	rows.createPillButton(serverBody, "Vào lại server này", "Vào lại", 4, function()
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, localPlayer)
+	end, false, true)
 
-	local joinJobBtn = Instance.new("TextButton")
-	joinJobBtn.LayoutOrder = 6
-	joinJobBtn.Size = UDim2.new(1, 0, 0, 28)
-	joinJobBtn.Font = Enum.Font.GothamMedium
-	joinJobBtn.TextSize = 12
-	joinJobBtn.Text = "Vào server đó"
-	joinJobBtn.BorderSizePixel = 0
-	joinJobBtn.AutoButtonColor = false
-	joinJobBtn.Parent = card
-	Instance.new("UICorner", joinJobBtn).CornerRadius = UDim.new(0, 8)
-	joinJobBtn.MouseButton1Click:Connect(function()
+	rows.createPillButton(serverBody, "Sao chép Job ID", "Sao chép", 5, function(btn)
+		if typeof(setclipboard) == "function" then
+			pcall(setclipboard, tostring(game.JobId))
+			btn.Text = "Đã chép"
+			task.delay(1.1, function()
+				if btn.Parent then
+					btn.Text = "Sao chép"
+				end
+			end)
+		end
+	end, false, false)
+
+	local _, rejoinBody = rows.createCollapsibleGroup(section, "VÀO VÀ Ở LẠI", "↻", 2, true)
+
+	rows.createUnderlineInputRow(rejoinBody, "Job ID", "Dán Job ID", "", 1, function(txt)
+		targetJobId = string.gsub(txt, "%s+", "")
+	end, true)
+
+	rows.createPillButton(rejoinBody, "Vào server đó", "Vào", 2, function()
 		if targetJobId ~= "" then
 			TeleportService:TeleportToPlaceInstance(game.PlaceId, targetJobId, localPlayer)
 		end
-	end)
+	end, false, true)
 
-	local function applyTheme()
-		local pal = ctx.theme.getActivePalette(ctx.state)
-		card.BackgroundColor3 = pal.BgCard
-		stroke.Color = pal.Line
-		titleLbl.TextColor3 = pal.Text
-		infoLbl.TextColor3 = pal.Muted
-		for _, b in ipairs({ switchBtn, hopBtn, joinJobBtn }) do
-			b.BackgroundColor3 = pal.BgControl
-			b.TextColor3 = pal.Text
-		end
-		jobBox.BackgroundColor3 = pal.BgControl
-		jobBox.TextColor3 = pal.Text
-		jobBox.PlaceholderColor3 = pal.Muted
-	end
+	rows.createToggleRow(rejoinBody, "Vào lại khi bị kick", autoRejoin, 3, function(v)
+		autoRejoin = v
+	end, true)
+
+	rows.createToggleRow(rejoinBody, "Auto load script", autoLoad, 4, function(v)
+		autoLoad = v
+	end, false)
 
 	GuiService.ErrorMessageChanged:Connect(function(msg)
 		if autoRejoin and msg and msg ~= "" then
@@ -164,12 +109,7 @@ function ServerMod.build(parentPage, ctx, orderBase: number)
 		end
 	end)
 
-	applyTheme()
-
-	return {
-		section = card,
-		applyTheme = applyTheme,
-	}
+	return { section = section }
 end
 
 return ServerMod

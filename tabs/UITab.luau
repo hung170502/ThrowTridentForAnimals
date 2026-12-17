@@ -37,11 +37,11 @@ function UITab.build(parentPage, ctx)
 	end)
 
 	local colorCard = comp.createSubGroupCard(parentPage, "GIAO DIỆN MÀU", 3, "UI", "palette")
-      colorGridFrame.Parent = colorCard
 	local colorGridFrame = Instance.new("Frame")
 	colorGridFrame.LayoutOrder = 4
 	colorGridFrame.Size = UDim2.new(1, 0, 0, 196)
 	colorGridFrame.BackgroundTransparency = 1
+  if colorGridFrame then colorGridFrame.Parent = colorCard or parentPage end
 	-- parent set to colorCard
 
 	local gridLayout = Instance.new("UIGridLayout")

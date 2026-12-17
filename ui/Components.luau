@@ -51,73 +51,89 @@ function Components.new(getActivePalette)
         return nil
     end
 
+    local baseZ = (parent:IsA("GuiObject") and parent.ZIndex or 1) + 10
+
     local badge = Instance.new("Frame")
     badge.Name = "SubGroupIcon_" .. tostring(iconKind)
-    badge.Size = UDim2.fromOffset(20, 20)
-    badge.Position = UDim2.fromOffset(0, 0)
-    badge.BackgroundTransparency = 1
+    badge.Size = UDim2.fromOffset(22, 22)
+    badge.Position = UDim2.fromOffset(0, -1)
+    badge.BackgroundColor3 = Color3.fromRGB(36, 40, 74)
+    badge.BackgroundTransparency = 0.25
     badge.BorderSizePixel = 0
-    badge.ZIndex = (parent:IsA("GuiObject") and parent.ZIndex or 1) + 3
+    badge.ZIndex = baseZ
     badge.Parent = parent
+    Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 6)
+
+    local badgeStroke = Instance.new("UIStroke")
+    badgeStroke.Thickness = 1
+    badgeStroke.Color = Color3.fromRGB(92, 102, 168)
+    badgeStroke.Transparency = 0.35
+    badgeStroke.Parent = badge
+
+    local inner = Instance.new("Frame")
+    inner.Name = "IconCanvas"
+    inner.Size = UDim2.fromOffset(16, 16)
+    inner.Position = UDim2.fromOffset(3, 3)
+    inner.BackgroundTransparency = 1
+    inner.BorderSizePixel = 0
+    inner.ZIndex = baseZ + 1
+    inner.Parent = badge
 
     if iconKind == "sliders" then
-        local xs = { 4, 10, 16 }
-        local knobYs = { 12, 7, 13 }
-        for i = 1, 3 do
-            local x = xs[i]
-            local ky = knobYs[i]
+        -- 3 thanh dọc mảnh + 3 nấc ngang rõ nét trên nền tối
+        local cols = {
+            { x = 3, y = 10 },
+            { x = 8, y = 5 },
+            { x = 13, y = 11 },
+        }
+        for _, c in ipairs(cols) do
+            local stem = Instance.new("Frame")
+            stem.Size = UDim2.fromOffset(1, 14)
+            stem.Position = UDim2.fromOffset(c.x, 1)
+            stem.BackgroundColor3 = Color3.fromRGB(165, 175, 230)
+            stem.BorderSizePixel = 0
+            stem.ZIndex = baseZ + 1
+            stem.Parent = inner
 
-            local line = Instance.new("Frame")
-            line.Name = "SubGroupIconLine"
-            line.Size = UDim2.fromOffset(2, 14)
-            line.Position = UDim2.fromOffset(x - 1, 3)
-            line.BackgroundColor3 = Color3.fromRGB(165, 175, 225)
-            line.BorderSizePixel = 0
-            line.ZIndex = badge.ZIndex
-            line.Parent = badge
-
-            local knob = Instance.new("Frame")
-            knob.Name = "SubGroupIconKnob"
-            knob.Size = UDim2.fromOffset(8, 3)
-            knob.Position = UDim2.fromOffset(x - 4, ky)
-            knob.BackgroundColor3 = Color3.fromRGB(215, 222, 255)
-            knob.BorderSizePixel = 0
-            knob.ZIndex = badge.ZIndex + 1
-            knob.Parent = badge
-            Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+            local notch = Instance.new("Frame")
+            notch.Size = UDim2.fromOffset(5, 2)
+            notch.Position = UDim2.fromOffset(c.x - 2, c.y)
+            notch.BackgroundColor3 = Color3.fromRGB(225, 232, 255)
+            notch.BorderSizePixel = 0
+            notch.ZIndex = baseZ + 2
+            notch.Parent = inner
+            Instance.new("UICorner", notch).CornerRadius = UDim.new(1, 0)
         end
     elseif iconKind == "palette" then
-        local disc = Instance.new("Frame")
-        disc.Name = "SubGroupIconDisc"
-        disc.Size = UDim2.fromOffset(16, 16)
-        disc.Position = UDim2.fromOffset(2, 2)
-        disc.BackgroundColor3 = Color3.fromRGB(165, 175, 225)
-        disc.BackgroundTransparency = 0.88
-        disc.BorderSizePixel = 0
-        disc.ZIndex = badge.ZIndex
-        disc.Parent = badge
-        Instance.new("UICorner", disc).CornerRadius = UDim.new(1, 0)
+        -- Vòng bảng màu họa sĩ + 3 chấm màu sáng rõ
+        local wheel = Instance.new("Frame")
+        wheel.Size = UDim2.fromOffset(14, 14)
+        wheel.Position = UDim2.fromOffset(1, 1)
+        wheel.BackgroundColor3 = Color3.fromRGB(52, 58, 104)
+        wheel.BackgroundTransparency = 0.35
+        wheel.BorderSizePixel = 0
+        wheel.ZIndex = baseZ + 1
+        wheel.Parent = inner
+        Instance.new("UICorner", wheel).CornerRadius = UDim.new(1, 0)
 
-        local ring = Instance.new("UIStroke")
-        ring.Name = "SubGroupIconRing"
-        ring.Thickness = 1.5
-        ring.Color = Color3.fromRGB(175, 185, 235)
-        ring.Parent = disc
+        local wheelStroke = Instance.new("UIStroke")
+        wheelStroke.Thickness = 1.4
+        wheelStroke.Color = Color3.fromRGB(185, 195, 245)
+        wheelStroke.Parent = wheel
 
-        local dots = {
-            { 4, 5, Color3.fromRGB(230, 236, 255) },
-            { 9, 4, Color3.fromRGB(195, 206, 255) },
-            { 11, 9, Color3.fromRGB(165, 178, 240) },
+        local pts = {
+            { 3, 4, Color3.fromRGB(235, 240, 255) },
+            { 8, 3, Color3.fromRGB(190, 202, 255) },
+            { 9, 8, Color3.fromRGB(155, 170, 240) },
         }
-        for _, pt in ipairs(dots) do
+        for _, p in ipairs(pts) do
             local dot = Instance.new("Frame")
-            dot.Name = "SubGroupIconDot"
             dot.Size = UDim2.fromOffset(3, 3)
-            dot.Position = UDim2.fromOffset(pt[1], pt[2])
-            dot.BackgroundColor3 = pt[3]
+            dot.Position = UDim2.fromOffset(p[1], p[2])
+            dot.BackgroundColor3 = p[3]
             dot.BorderSizePixel = 0
-            dot.ZIndex = badge.ZIndex + 1
-            dot.Parent = disc
+            dot.ZIndex = baseZ + 2
+            dot.Parent = wheel
             Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
         end
     end

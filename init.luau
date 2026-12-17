@@ -195,6 +195,20 @@ local DEFAULT_PALETTE = {
     Muted = Color3.fromRGB(152, 160, 192),
 }
 
+local function resolveBasePalette(state, themeModule)
+    local mod = themeModule or ThemeMod or Theme
+    if type(mod) == "table" and type(mod.getActivePalette) == "function" then
+        local ok, pal = pcall(mod.getActivePalette, state)
+        if ok and type(pal) == "table" then
+            return pal
+        end
+    elseif type(mod) == "table" and type(mod.Palettes) == "table" then
+        local idx = (type(state) == "table" and tonumber(state.paletteIndex)) or 1
+        return mod.Palettes[idx] or mod.Palettes[1] or DEFAULT_PALETTE
+    end
+    return DEFAULT_PALETTE
+end
+
 local function adjustTone(col: Color3, tone: number, surfaceFactor: number?): Color3
     if typeof(col) ~= "Color3" or type(tone) ~= "number" or tone == 0 then
         return col
@@ -221,21 +235,9 @@ local function adjustTone(col: Color3, tone: number, surfaceFactor: number?): Co
 end
 
 local function getTonedPalette(state, themeModule)
-    local mod = themeModule or ThemeMod or Theme
-    local base = DEFAULT_PALETTE
-
-    if type(mod) == "table" and type(mod.getActivePalette) == "function" then
-        local ok, pal = pcall(mod.getActivePalette, state)
-        if ok and type(pal) == "table" then
-            base = pal
-        end
-    elseif type(mod) == "table" and type(mod.Palettes) == "table" then
-        local idx = (type(state) == "table" and tonumber(state.paletteIndex)) or 1
-        base = mod.Palettes[idx] or mod.Palettes[1] or DEFAULT_PALETTE
-    end
-
+    local base = resolveBasePalette(state, themeModule)
     local tone = (type(state) == "table" and tonumber(state.hueTone)) or 0
-    if tone == 0 then
+    if tone == 0 or type(base) ~= "table" then
         return base
     end
 

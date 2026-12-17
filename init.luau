@@ -90,13 +90,13 @@ local playerPage = sidebar.createRoutePage("Player")
 local sysPage = sidebar.createRoutePage("System")
 local uiPage = sidebar.createRoutePage("UI")
 
--- Sidebar: 6 tab chính + 5 sub-tab zic-zac dưới Hệ thống
-local homeBtn = sidebar.createMainNavItem("Home", "Nhà", "home", 1, false)
-local stealBtn = sidebar.createMainNavItem("Steal", "Trộm", "egg", 2, false)
-local farmBtn = sidebar.createMainNavItem("Farm", "Farm", "farm", 3, false)
-local eventsBtn = sidebar.createMainNavItem("Events", "Sự kiện", "event", 4, false)
-local playerBtn = sidebar.createMainNavItem("Player", "Người chơi", "player", 5, false)
-local sysBtn = sidebar.createMainNavItem("System", "Hệ thống", "system", 6, true)
+-- Sidebar: 1:1 theo giao diện Divine Hub (6 tab chính + 5 sub-tab zic-zac dưới Hệ thống)
+local homeBtn = sidebar.createMainNavItem("Home", "Nhà", "home", 1, "-")
+local stealBtn = sidebar.createMainNavItem("Steal", "Trộm", "egg", 2)
+local farmBtn = sidebar.createMainNavItem("Farm", "Farm", "farm", 3)
+local eventsBtn = sidebar.createMainNavItem("Events", "Sự kiện", "event", 4)
+local playerBtn = sidebar.createMainNavItem("Player", "Người chơi", "player", 5)
+local sysBtn = sidebar.createMainNavItem("System", "Hệ thống", "system", 6)
 
 local serverSubBtn = sidebar.createSubNavItem("Server", "Server", "System", 7, 16, 48)
 local webhookSubBtn = sidebar.createSubNavItem("Webhook", "Webhook", "System", 8, 28, 48)
@@ -104,7 +104,7 @@ local optimizeSubBtn = sidebar.createSubNavItem("Optimize", "Tối ưu", "System
 local uiSubBtn = sidebar.createSubNavItem("UI", "Giao diện", "System", 10, 28, 48)
 local configSubBtn = sidebar.createSubNavItem("Config", "Cấu hình", "System", 11, 16, 48)
 
-local trainRefs, systemRefs, uiRefs
+local trainRefs, uiRefs
 
 local function applyAllStyles()
 	local pal = ThemeMod.getActivePalette(state)
@@ -197,10 +197,6 @@ local function applyAllStyles()
 		end
 	end
 
-	if systemRefs and systemRefs.applyTheme then
-		systemRefs.applyTheme()
-	end
-
 	for _, tItem in ipairs(components.toggleRegistry) do
 		tItem.label.TextColor3 = pal.Text
 		tItem.paint(pal.Accent, pal.BgControl)
@@ -252,7 +248,7 @@ buildInfoPage(stealPage, "02", "TRỘM", "CHỨC NĂNG TRỘM", "Steal")
 trainRefs = TrainTab.build(farmPage, ctx)
 buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
 buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player")
-systemRefs = SystemTab.build(sysPage, ctx)
+SystemTab.build(sysPage, ctx)
 uiRefs = UITab.build(uiPage, ctx)
 
 local function selectRoute(routeId: string)

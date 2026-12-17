@@ -3,9 +3,13 @@ local UserInputService = game:GetService("UserInputService")
 
 local Rows = {}
 
-local ICON_ASSETS = {
+local FALLBACK_IDS = {
 	sliders = "rbxassetid://75780544616650",
-	custom_48 = "rbxassetid://71457658246709",
+	custom48 = "rbxassetid://71457658246709",
+	ui_color = "rbxassetid://127369887384101",
+	hub_game = "rbxassetid://72669221096319",
+	default_icon = "rbxassetid://112330254035751",
+	quick_bar = "rbxassetid://109718589733073",
 }
 
 local function toNum(val: any, fallback: number): number
@@ -36,24 +40,34 @@ local function applyToneShade(col: Color3, tone: number): Color3
 	end
 end
 
-local function resolveIconAsset(iconKind: string, titleText: string): string?
-	local key = string.lower(string.gsub(tostring(iconKind or ""), "^%s*(.-)%s*$", "%1"))
-	if ICON_ASSETS[key] then
-		return ICON_ASSETS[key]
+local function resolveIconsModule(iconsMod: any)
+	if type(iconsMod) == "table" and type(iconsMod.create) == "function" then
+		return iconsMod
 	end
 
-	local cleanTitle = string.upper(tostring(titleText or ""))
-	if key == "" or key == "□" or key == "▯" or string.find(cleanTitle, "GIAO DI", 1, true) then
-		if key ~= "palette" and key ~= "star" and key ~= "diamond" and key ~= "orb" then
-			return ICON_ASSETS.sliders
+	local scriptAncestor = script.Parent
+	for _ = 1, 5 do
+		if not scriptAncestor then
+			break
 		end
+		local assetsFolder = scriptAncestor:FindFirstChild("assets")
+		local candidate = assetsFolder and assetsFolder:FindFirstChild("Icons")
+		if candidate and candidate:IsA("ModuleScript") then
+			local ok, mod = pcall(require, candidate)
+			if ok and type(mod) == "table" and type(mod.create) == "function" then
+				return mod
+			end
+		end
+		scriptAncestor = scriptAncestor.Parent
 	end
 
 	return nil
 end
 
-function Rows.new(themeMod, state, onStyleDirty)
+function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 	local safeState = (type(state) == "table") and state or {}
+	local activeIcons = resolveIconsModule(iconsMod)
+
 	local registry = {
 		headers = {},
 		subHeaders = {},
@@ -65,7 +79,7 @@ function Rows.new(themeMod, state, onStyleDirty)
 		toggles = {},
 		sliders = {},
 		swatches = {},
-		customIcons = {},
+		themedIcons = {},
 	}
 
 	local function getPal()
@@ -109,6 +123,53 @@ function Rows.new(themeMod, state, onStyleDirty)
 		return pal
 	end
 
+	local function mountIcon(parent: Instance, iconKey: any, size: UDim2?, color: Color3?, name: string?): ImageLabel?
+		local resolvedColor = color or getPal().Accent or Color3.fromRGB(115, 125, 245)
+		local resolvedSize = size or UDim2.fromOffset(14, 14)
+
+		local img: ImageLabel? = nil
+		if activeIcons then
+			img = activeIcons.create(parent, iconKey, {
+				name = name,
+				size = resolvedSize,
+				color = resolvedColor,
+				pos = UDim2.fromScale(0.5, 0.5),
+				anchor = Vector2.new(0.5, 0.5),
+			})
+		end
+
+		if not img then
+			local keyStr = string.lower(string.gsub(tostring(iconKey or ""), "^%s*(.-)%s*$", "%1"))
+			local fallbackAsset = FALLBACK_IDS[keyStr]
+			if not fallbackAsset then
+				local upperTitle = string.upper(tostring(parent and parent.Parent and parent.Parent.Name or ""))
+				if keyStr == "" or keyStr == "□" or string.find(upperTitle, "GIAO DI", 1, true) then
+					fallbackAsset = FALLBACK_IDS.sliders
+				end
+			end
+
+			if fallbackAsset then
+				local created = Instance.new("ImageLabel")
+				created.Name = name or ("Icon_" .. (keyStr ~= "" and keyStr or "default"))
+				created.AnchorPoint = Vector2.new(0.5, 0.5)
+				created.Position = UDim2.fromScale(0.5, 0.5)
+				created.Size = resolvedSize
+				created.BackgroundTransparency = 1
+				created.BorderSizePixel = 0
+				created.Image = fallbackAsset
+				created.ImageColor3 = resolvedColor
+				created.ScaleType = Enum.ScaleType.Fit
+				created.Parent = parent
+				img = created
+			end
+		end
+
+		if img then
+			table.insert(registry.themedIcons, img)
+		end
+		return img
+	end
+
 	local function attachRowDivider(parent: Instance, showDivider: boolean?)
 		if showDivider == false then
 			return
@@ -133,21 +194,58 @@ function Rows.new(themeMod, state, onStyleDirty)
 		row.BackgroundTransparency = 1
 		row.Parent = parent
 
-		local icon = Instance.new("ImageLabel")
-		icon.Name = "CustomIcon48"
-		icon.AnchorPoint = Vector2.new(0.5, 0.5)
-		icon.Position = UDim2.new(0.5, 0, 0.5, 0)
-		icon.Image = ICON_ASSETS.custom_48
-		icon.Size = UDim2.fromOffset(48, 48)
-		icon.ImageColor3 = initPal.Accent or Color3.fromRGB(115, 125, 245)
-		icon.BackgroundTransparency = 1
-		icon.BorderSizePixel = 0
-		icon.ScaleType = Enum.ScaleType.Fit
-		icon.Parent = row
+		local icon = mountIcon(row, "custom48", UDim2.fromOffset(48, 48), initPal.Accent, "CustomIcon48")
+		attachRowDivider(row, showDivider)
+		return row, icon
+	end
+
+	local function createIconBadgeRow(parent: Instance, labelText: string, iconKey: string, order: number, showDivider: boolean?)
+		local safeOrder = toNum(order, 1)
+		local initPal = getPal()
+
+		local row = Instance.new("Frame")
+		row.Name = "IconRow_" .. tostring(safeOrder)
+		row.LayoutOrder = safeOrder
+		row.Size = UDim2.new(1, 0, 0, 42)
+		row.BackgroundTransparency = 1
+		row.Parent = parent
+
+		local badge = Instance.new("Frame")
+		badge.Position = UDim2.new(0, 0, 0.5, -11)
+		badge.Size = UDim2.fromOffset(22, 22)
+		badge.BorderSizePixel = 0
+		badge.Parent = row
+		Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 6)
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 1
+		stroke.Parent = badge
+
+		local iconImg = mountIcon(badge, iconKey, UDim2.fromOffset(14, 14), initPal.Accent, "RowIcon_" .. tostring(iconKey))
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Position = UDim2.new(0, 30, 0, 0)
+		lbl.Size = UDim2.new(1, -34, 1, -1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamMedium
+		lbl.TextSize = 12.5
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.TextTruncate = Enum.TextTruncate.AtEnd
+		lbl.Text = tostring(labelText or "")
+		lbl.Parent = row
+		table.insert(registry.labels, lbl)
 
 		attachRowDivider(row, showDivider)
-		table.insert(registry.customIcons, icon)
-		return row, icon
+		table.insert(registry.subHeaders, {
+			badge = badge,
+			badgeStroke = stroke,
+			iconImg = iconImg,
+			iconLbl = nil,
+			titleLbl = lbl,
+			line = nil,
+			chevron = nil,
+		})
+		return row, iconImg
 	end
 
 	local function createGroupHeader(parent: Instance, idxText: string?, titleText: string, order: number)
@@ -238,24 +336,16 @@ function Rows.new(themeMod, state, onStyleDirty)
 		badgeStroke.Thickness = 1
 		badgeStroke.Parent = badge
 
-		local assetId = resolveIconAsset(safeIcon, safeTitle)
-		local iconImg: ImageLabel? = nil
-		local iconLbl: TextLabel? = nil
+		local iconImg = mountIcon(
+			badge,
+			safeIcon ~= "" and safeIcon or safeTitle,
+			UDim2.fromOffset(14, 14),
+			initPal.Accent,
+			"GroupIcon"
+		)
 
-		if assetId then
-			local img = Instance.new("ImageLabel")
-			img.Name = "GroupIcon"
-			img.AnchorPoint = Vector2.new(0.5, 0.5)
-			img.Position = UDim2.fromScale(0.5, 0.5)
-			img.Size = UDim2.fromOffset(14, 14)
-			img.BackgroundTransparency = 1
-			img.BorderSizePixel = 0
-			img.Image = assetId
-			img.ImageColor3 = initPal.Accent or Color3.fromRGB(115, 125, 245)
-			img.ScaleType = Enum.ScaleType.Fit
-			img.Parent = badge
-			iconImg = img
-		else
+		local iconLbl: TextLabel? = nil
+		if not iconImg then
 			local lbl = Instance.new("TextLabel")
 			lbl.Name = "GroupGlyph"
 			lbl.Size = UDim2.fromScale(1, 1)
@@ -773,6 +863,8 @@ function Rows.new(themeMod, state, onStyleDirty)
 
 	local function createPaletteGrid(parent: Instance, palettes: { any }, order: number, onSelect: (number) -> (), showDivider: boolean?)
 		local safeOrder = toNum(order, 1)
+		local initPal = getPal()
+
 		local wrap = Instance.new("Frame")
 		wrap.LayoutOrder = safeOrder
 		wrap.Size = UDim2.new(1, 0, 0, 0)
@@ -825,14 +917,17 @@ function Rows.new(themeMod, state, onStyleDirty)
 			grad.Rotation = 135
 			grad.Parent = orb
 
-			local highlight = Instance.new("Frame")
-			highlight.Position = UDim2.new(0.2, 0, 0.18, 0)
-			highlight.Size = UDim2.fromOffset(7, 7)
-			highlight.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-			highlight.BackgroundTransparency = 0.25
-			highlight.BorderSizePixel = 0
-			highlight.Parent = orb
-			Instance.new("UICorner", highlight).CornerRadius = UDim.new(1, 0)
+			local colorTag = mountIcon(orb, "ui_color", UDim2.fromOffset(14, 14), initPal.Text, "PaletteColorIcon")
+			if not colorTag then
+				local highlight = Instance.new("Frame")
+				highlight.Position = UDim2.new(0.2, 0, 0.18, 0)
+				highlight.Size = UDim2.fromOffset(7, 7)
+				highlight.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+				highlight.BackgroundTransparency = 0.25
+				highlight.BorderSizePixel = 0
+				highlight.Parent = orb
+				Instance.new("UICorner", highlight).CornerRadius = UDim.new(1, 0)
+			end
 
 			local nameLbl = Instance.new("TextLabel")
 			nameLbl.Position = UDim2.new(0, 4, 1, -24)
@@ -878,8 +973,10 @@ function Rows.new(themeMod, state, onStyleDirty)
 		for _, d in ipairs(registry.dividers) do
 			d.BackgroundColor3 = pal.Line
 		end
-		for _, cIcon in ipairs(registry.customIcons) do
-			cIcon.ImageColor3 = pal.Accent
+		for _, tIcon in ipairs(registry.themedIcons) do
+			if tIcon and tIcon.Parent then
+				tIcon.ImageColor3 = pal.Accent
+			end
 		end
 		for _, sh in ipairs(registry.subHeaders) do
 			sh.badge.BackgroundColor3 = pal.BgCard
@@ -891,8 +988,12 @@ function Rows.new(themeMod, state, onStyleDirty)
 				sh.iconLbl.TextColor3 = pal.Accent
 			end
 			sh.titleLbl.TextColor3 = pal.Text
-			sh.line.BackgroundColor3 = pal.Line
-			sh.chevron.TextColor3 = pal.Muted
+			if sh.line then
+				sh.line.BackgroundColor3 = pal.Line
+			end
+			if sh.chevron then
+				sh.chevron.TextColor3 = pal.Muted
+			end
 		end
 		for _, p in ipairs(registry.pills) do
 			p.btn.BackgroundColor3 = pal.BgControl
@@ -933,6 +1034,7 @@ function Rows.new(themeMod, state, onStyleDirty)
 	return {
 		createGroupHeader = createGroupHeader,
 		createCollapsibleGroup = createCollapsibleGroup,
+		createIconBadgeRow = createIconBadgeRow,
 		createCustomIcon48 = createCustomIcon48,
 		createSublineInfo = createSublineInfo,
 		createPillButton = createPillButton,

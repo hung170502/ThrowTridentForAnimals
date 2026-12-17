@@ -1,0 +1,239 @@
+-- DivineHub/assets/Icons.luau
+local Icons = {}
+
+export type IconSpec = {
+	id: string,
+	size: UDim2?,
+	rectOffset: Vector2?,
+	rectSize: Vector2?,
+	color: Color3?,
+	transparency: number?,
+}
+
+export type ApplyOptions = {
+	name: string?,
+	size: UDim2?,
+	pos: UDim2?,
+	anchor: Vector2?,
+	color: Color3?,
+	transparency: number?,
+	zIndex: number?,
+}
+
+local DEFAULT_SIZE = UDim2.fromOffset(14, 14)
+
+local CATALOG: { [string]: IconSpec } = {
+	sliders = {
+		id = "rbxassetid://75780544616650",
+		size = UDim2.fromOffset(14, 14),
+	},
+	custom48 = {
+		id = "rbxassetid://71457658246709",
+		size = UDim2.fromOffset(48, 48),
+	},
+	ui_color = {
+		id = "rbxassetid://127369887384101",
+		size = UDim2.fromOffset(14, 14),
+	},
+	hub_game = {
+		id = "rbxassetid://72669221096319",
+		size = UDim2.fromOffset(14, 14),
+	},
+	default_icon = {
+		id = "rbxassetid://112330254035751",
+		size = UDim2.fromOffset(14, 14),
+	},
+	quick_bar = {
+		id = "rbxassetid://109718589733073",
+		size = UDim2.fromOffset(14, 14),
+	},
+}
+
+local ALIASES: { [string]: string } = {
+	["interface"] = "sliders",
+	["ui"] = "sliders",
+	["giao dien"] = "sliders",
+	["giao diện"] = "sliders",
+	["□"] = "sliders",
+	["▯"] = "sliders",
+	["\u{FFFD}"] = "sliders",
+	["custom_48"] = "custom48",
+	["icon48"] = "custom48",
+
+	-- Icons giao diện màu
+	["giao dien mau"] = "ui_color",
+	["giao diện màu"] = "ui_color",
+	["color_ui"] = "ui_color",
+	["theme_color"] = "ui_color",
+
+	-- Icons Hub Game
+	["hub game"] = "hub_game",
+	["hub_game"] = "hub_game",
+	["game"] = "hub_game",
+	["hub"] = "hub_game",
+
+	-- Icons Mặc định
+	["mac dinh"] = "default_icon",
+	["mặc định"] = "default_icon",
+	["default"] = "default_icon",
+	["reset"] = "default_icon",
+
+	-- Icons Quick Bar
+	["quick bar"] = "quick_bar",
+	["quick_bar"] = "quick_bar",
+	["quickbar"] = "quick_bar",
+}
+
+local function normalizeKey(rawKey: any): string
+	if rawKey == nil then
+		return ""
+	end
+	local s = string.lower(string.gsub(tostring(rawKey), "^%s*(.-)%s*$", "%1"))
+	if s == "" then
+		return "sliders"
+	end
+	if ALIASES[s] then
+		return ALIASES[s]
+	end
+	if CATALOG[s] then
+		return s
+	end
+	if not string.find(s, "[%w_]") then
+		return "sliders"
+	end
+	return s
+end
+
+local function normalizeAssetId(idOrNumber: any): string
+	if type(idOrNumber) == "number" then
+		return "rbxassetid://" .. tostring(math.floor(idOrNumber))
+	end
+	local s = tostring(idOrNumber or "")
+	s = string.gsub(s, "^%s*(.-)%s*$", "%1")
+	if s == "" then
+		return ""
+	end
+	if string.match(s, "^%d+$") then
+		return "rbxassetid://" .. s
+	end
+	return s
+end
+
+function Icons.register(key: string, spec: IconSpec)
+	if type(key) ~= "string" or key == "" or type(spec) ~= "table" then
+		return
+	end
+	local cleanKey = string.lower(string.gsub(key, "^%s*(.-)%s*$", "%1"))
+	local assetId = normalizeAssetId(spec.id)
+	if assetId == "" then
+		return
+	end
+
+	CATALOG[cleanKey] = {
+		id = assetId,
+		size = spec.size or DEFAULT_SIZE,
+		rectOffset = spec.rectOffset,
+		rectSize = spec.rectSize,
+		color = spec.color,
+		transparency = spec.transparency,
+	}
+end
+
+function Icons.alias(aliasName: string, targetKey: string)
+	if type(aliasName) == "string" and type(targetKey) == "string" then
+		ALIASES[string.lower(aliasName)] = string.lower(targetKey)
+	end
+end
+
+function Icons.get(key: any): IconSpec?
+	local resolved = normalizeKey(key)
+	return CATALOG[resolved]
+end
+
+function Icons.has(key: any): boolean
+	return Icons.get(key) ~= nil
+end
+
+function Icons.apply(img: ImageLabel, key: any, opts: ApplyOptions?): boolean
+	if typeof(img) ~= "Instance" or not img:IsA("ImageLabel") then
+		return false
+	end
+
+	local resolvedKey = normalizeKey(key)
+	local spec = CATALOG[resolvedKey]
+	if not spec then
+		return false
+	end
+
+	local o = opts or {}
+	if o.name then
+		img.Name = tostring(o.name)
+	end
+
+	img.Image = spec.id
+	img.BackgroundTransparency = 1
+	img.BorderSizePixel = 0
+	img.ScaleType = Enum.ScaleType.Fit
+
+	if spec.rectOffset and spec.rectSize then
+		img.ImageRectOffset = spec.rectOffset
+		img.ImageRectSize = spec.rectSize
+	else
+		img.ImageRectOffset = Vector2.zero
+		img.ImageRectSize = Vector2.zero
+	end
+
+	if typeof(o.size) == "UDim2" then
+		img.Size = o.size
+	elseif typeof(spec.size) == "UDim2" then
+		img.Size = spec.size
+	else
+		img.Size = DEFAULT_SIZE
+	end
+
+	if typeof(o.anchor) == "Vector2" then
+		img.AnchorPoint = o.anchor
+	end
+	if typeof(o.pos) == "UDim2" then
+		img.Position = o.pos
+	end
+	if typeof(o.zIndex) == "number" then
+		img.ZIndex = o.zIndex
+	end
+
+	if typeof(o.color) == "Color3" then
+		img.ImageColor3 = o.color
+	elseif typeof(spec.color) == "Color3" then
+		img.ImageColor3 = spec.color
+	end
+
+	if type(o.transparency) == "number" then
+		img.ImageTransparency = o.transparency
+	elseif type(spec.transparency) == "number" then
+		img.ImageTransparency = spec.transparency
+	end
+
+	return true
+end
+
+function Icons.create(parent: Instance?, key: any, opts: ApplyOptions?): ImageLabel?
+	local resolvedKey = normalizeKey(key)
+	local spec = CATALOG[resolvedKey]
+	if not spec then
+		return nil
+	end
+
+	local o = opts or {}
+	local img = Instance.new("ImageLabel")
+	img.Name = o.name or ("Icon_" .. resolvedKey)
+	img.AnchorPoint = o.anchor or Vector2.new(0.5, 0.5)
+	img.Position = o.pos or UDim2.fromScale(0.5, 0.5)
+	Icons.apply(img, resolvedKey, o)
+
+	if typeof(parent) == "Instance" then
+		img.Parent = parent
+	end
+	return img
+end
+
+return Icons

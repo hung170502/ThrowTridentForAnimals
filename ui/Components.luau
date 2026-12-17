@@ -194,17 +194,19 @@ end
 		topRow.BackgroundTransparency = 1
 		topRow.Parent = card
 
-		local grip = Instance.new("TextLabel")
+		local customIcon = buildSubGroupIcon(topRow, iconKind)
+          local grip = Instance.new("TextLabel")
 		grip.Size = UDim2.fromOffset(18, 20)
 		grip.BackgroundTransparency = 1
 		grip.Font = Enum.Font.GothamBold
 		grip.TextSize = 11
 		grip.Text = "⋮⋮"
-		grip.Parent = topRow
+		grip.Visible = (customIcon == nil)
+          grip.Parent = topRow
 
 		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(1, -24, 1, 0)
-		lbl.Position = UDim2.fromOffset(20, 0)
+		lbl.Size = customIcon and UDim2.new(1, -52, 1, 0) or UDim2.new(1, -24, 1, 0)
+		lbl.Position = customIcon and UDim2.fromOffset(28, 0) or UDim2.fromOffset(20, 0)
 		lbl.BackgroundTransparency = 1
 		lbl.Font = Enum.Font.GothamBold
 		lbl.TextSize = 11.5

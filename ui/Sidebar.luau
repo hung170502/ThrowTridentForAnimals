@@ -21,8 +21,8 @@ function Sidebar.new(navScroll, contentScroll)
 	overlay.Position = navScroll.Position
 	overlay.BackgroundTransparency = 1
 	overlay.BorderSizePixel = 0
-	overlay.ClipsDescendants = true
-	overlay.ZIndex = navScroll.ZIndex + 2
+	overlay.ClipsDescendants = false
+	overlay.ZIndex = navScroll.ZIndex + 3
 	overlay.Parent = parentContainer
 
 	local function syncOverlayBounds()
@@ -113,7 +113,7 @@ function Sidebar.new(navScroll, contentScroll)
 					seg.AnchorPoint = Vector2.new(0.5, 0.5)
 					seg.Rotation = deg
 					seg.BackgroundColor3 = lineCol
-					seg.BackgroundTransparency = 0.25
+					seg.BackgroundTransparency = 0.2
 					seg.BorderSizePixel = 0
 					seg.ZIndex = overlay.ZIndex + 1
 					seg.Parent = overlay
@@ -229,7 +229,7 @@ function Sidebar.new(navScroll, contentScroll)
 		hitBtn.Size = UDim2.fromScale(1, 1)
 		hitBtn.BackgroundTransparency = 1
 		hitBtn.Text = ""
-		hitBtn.ZIndex = 5
+		hitBtn.ZIndex = 6
 		hitBtn.Parent = row
 
 		local ringOuter = Instance.new("Frame")
@@ -249,7 +249,7 @@ function Sidebar.new(navScroll, contentScroll)
 		centerDot.Position = UDim2.fromScale(0.5, 0.5)
 		centerDot.AnchorPoint = Vector2.new(0.5, 0.5)
 		centerDot.BorderSizePixel = 0
-		centerDot.ZIndex = 4
+		centerDot.ZIndex = 5
 		centerDot.Parent = ringOuter
 		Instance.new("UICorner", centerDot).CornerRadius = UDim.new(1, 0)
 

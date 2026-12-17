@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 local Components = {}
 
 function Components.new(getActivePalette)
+	warn("[DivineHub] Components loaded 8a5083d")
 	local self = {
 		searchableEntries = {},
 		headerTags = {},

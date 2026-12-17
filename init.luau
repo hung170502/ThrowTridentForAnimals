@@ -91,7 +91,7 @@ local state = StateMod.state
 local _, _, applyDimGame = ThemeMod.createDimOverlay(playerGui, state)
 local automation = AutomationMod.new(localPlayer, playerGui, remotes)
 local components = ComponentsMod.new(function()
-	return ThemeMod.getActivePalette(state)
+	return getTonedPalette(state, ThemeMod)
 end)
 local window = WindowMod.new(playerGui, state)
 local sidebar = SidebarMod.new(window.navScroll, window.contentScroll)
@@ -165,7 +165,7 @@ local function shiftTone(col: Color3, tone: number): Color3
 end
 
 local function getTonedPalette()
-    local basePal = ThemeMod.getActivePalette(state)
+    local basePal = getTonedPalette(state, ThemeMod)
     local tone = tonumber(state.hueTone) or 0
     if tone == 0 then
         return basePal
@@ -182,6 +182,48 @@ local function getTonedPalette()
         pal.OrbB = shiftTone(pal.OrbB, tone)
     end
     return pal
+end
+
+local function adjustTone(col: Color3, tone: number, surfaceFactor: number?): Color3
+    if typeof(col) ~= "Color3" or type(tone) ~= "number" or tone == 0 then
+        return col
+    end
+    local h, s, v = col:ToHSV()
+    local t = math.clamp(tone, -100, 100) / 100
+    local factor = surfaceFactor or 1
+
+    if t < 0 then
+        local amt = (-t) * factor
+        return Color3.fromHSV(
+            h,
+            math.clamp(s + amt * 0.14, 0, 1),
+            math.clamp(v * (1 - amt * 0.28), 0.12, 1)
+        )
+    else
+        local amt = t * factor
+        return Color3.fromHSV(
+            h,
+            math.clamp(s * (1 - amt * 0.22), 0.12, 1),
+            math.clamp(v + (1 - v) * (amt * 0.28), 0, 0.92)
+        )
+    end
+end
+
+local function getTonedPalette(state, ThemeMod)
+    local base = getTonedPalette(state, ThemeMod)
+    local tone = tonumber(state.hueTone) or 0
+    if tone == 0 or type(base) ~= "table" then
+        return base
+    end
+
+    local out = table.clone(base)
+    if out.Accent then out.Accent = adjustTone(out.Accent, tone, 1.0) end
+    if out.BgMain then out.BgMain = adjustTone(out.BgMain, tone, 0.35) end
+    if out.BgSidebar then out.BgSidebar = adjustTone(out.BgSidebar, tone, 0.35) end
+    if out.BgCard then out.BgCard = adjustTone(out.BgCard, tone, 0.4) end
+    if out.BgControl then out.BgControl = adjustTone(out.BgControl, tone, 0.45) end
+    if out.Line then out.Line = adjustTone(out.Line, tone, 0.4) end
+    return out
 end
 
 local function applyAllStyles()
@@ -377,7 +419,7 @@ window.contentScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function
 
 	if sidebar.activeRoute ~= matchedKey then
 		sidebar.activeRoute = matchedKey
-		applyNavSelectionStyles(ThemeMod.getActivePalette(state))
+		applyNavSelectionStyles(getTonedPalette(state, ThemeMod))
 	end
 end)
 

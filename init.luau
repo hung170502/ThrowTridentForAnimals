@@ -119,6 +119,12 @@ local function normalizePalette(pal)
 	return out
 end
 
+local function safeLerp(c1, c2, alpha: number): Color3
+	local a = (typeof(c1) == "Color3") and c1 or Color3.fromRGB(54, 60, 86)
+	local b = (typeof(c2) == "Color3") and c2 or Color3.fromRGB(152, 160, 192)
+	return a:Lerp(b, alpha)
+end
+
 local function resolveBasePalette(st, themeModule)
 	local mod = themeModule or ThemeMod
 	if type(mod) == "table" and type(mod.getActivePalette) == "function" then
@@ -178,7 +184,10 @@ end
 local function __safeWindowNew(pg, st)
 	local mod = WindowMod or rawget(_G, "WindowMod")
 	if type(mod) == "table" and type(mod.new) == "function" then
-		return mod.new(pg, st)
+		local ok, res = pcall(mod.new, pg, st)
+		if ok and type(res) == "table" then
+			return res
+		end
 	end
 	return { mainFrame = nil, navScroll = nil, contentScroll = nil }
 end
@@ -186,7 +195,10 @@ end
 local function __safeSidebarNew(navScroll, contentScroll)
 	local mod = SidebarMod or rawget(_G, "SidebarMod")
 	if type(mod) == "table" and type(mod.new) == "function" then
-		return mod.new(navScroll, contentScroll)
+		local ok, res = pcall(mod.new, navScroll, contentScroll)
+		if ok and type(res) == "table" then
+			return res
+		end
 	end
 	return {
 		navButtons = {},
@@ -237,7 +249,6 @@ local components = (type(ComponentsMod) == "table" and type(ComponentsMod.new) =
 local window = __safeWindowNew(playerGui, state)
 local sidebar = __safeSidebarNew(window and window.navScroll, window and window.contentScroll)
 
--- Khởi tạo các trang
 local homePage = sidebar.createRoutePage("Home")
 local stealPage = sidebar.createRoutePage("Steal")
 local farmPage = sidebar.createRoutePage("Farm")
@@ -246,7 +257,6 @@ local playerPage = sidebar.createRoutePage("Player")
 local sysPage = sidebar.createRoutePage("System")
 local uiPage = sidebar.createRoutePage("UI")
 
--- Sidebar: tab chính + sub-tab zig-zag cho Hệ thống
 local homeBtn = sidebar.createMainNavItem("Home", "Nhà", "home", 1, false)
 local stealBtn = sidebar.createMainNavItem("Steal", "Trộm", "egg", 2, false)
 local farmBtn = sidebar.createMainNavItem("Farm", "Farm", "farm", 3, false)
@@ -281,16 +291,16 @@ local function applyNavSelectionStyles(pal)
 			if item.isSub then
 				if item.ringOuter then item.ringOuter.BackgroundColor3 = pal.BgSidebar end
 				if item.ringStroke then
-					item.ringStroke.Color = selected and Color3.fromRGB(255, 255, 255) or pal.Line:Lerp(pal.Muted, 0.35)
+					item.ringStroke.Color = selected and Color3.fromRGB(255, 255, 255) or safeLerp(pal.Line, pal.Muted, 0.35)
 					item.ringStroke.Thickness = selected and 1.6 or 1.25
 				end
 				if item.centerDot then
 					item.centerDot.Visible = true
-					item.centerDot.BackgroundColor3 = selected and Color3.fromRGB(255, 255, 255) or pal.Muted:Lerp(pal.Text, 0.3)
+					item.centerDot.BackgroundColor3 = selected and Color3.fromRGB(255, 255, 255) or safeLerp(pal.Muted, pal.Text, 0.3)
 					item.centerDot.Size = selected and UDim2.fromOffset(6, 6) or UDim2.fromOffset(4, 4)
 				end
 				if item.label then
-					item.label.TextColor3 = selected and pal.Text or pal.Muted:Lerp(pal.Text, 0.58)
+					item.label.TextColor3 = selected and pal.Text or safeLerp(pal.Muted, pal.Text, 0.58)
 					item.label.Font = selected and Enum.Font.GothamBold or Enum.Font.GothamMedium
 				end
 			else
@@ -303,7 +313,7 @@ local function applyNavSelectionStyles(pal)
 					item.bar.Visible = groupActive
 					item.bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 				end
-				local fg = groupActive and pal.Text or pal.Muted:Lerp(pal.Text, 0.55)
+				local fg = groupActive and pal.Text or safeLerp(pal.Muted, pal.Text, 0.55)
 				if type(item.setIconColor) == "function" then
 					pcall(item.setIconColor, fg)
 				end
@@ -402,7 +412,7 @@ local function applyAllStyles()
 	applyNavSelectionStyles(pal)
 
 	if sidebar and type(sidebar.connectZigZagLines) == "function" then
-		pcall(sidebar.connectZigZagLines, pal.Line:Lerp(pal.Muted, 0.2))
+		pcall(sidebar.connectZigZagLines, safeLerp(pal.Line, pal.Muted, 0.2))
 	end
 
 	if type(components) == "table" then

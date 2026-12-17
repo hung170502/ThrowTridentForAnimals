@@ -52,56 +52,71 @@ function Components.new(getActivePalette)
     end
 
     local badge = Instance.new("Frame")
+    badge.Name = "SubGroupIcon_" .. tostring(iconKind)
     badge.Size = UDim2.fromOffset(20, 20)
     badge.Position = UDim2.fromOffset(0, 0)
     badge.BackgroundTransparency = 1
     badge.BorderSizePixel = 0
+    badge.ZIndex = (parent:IsA("GuiObject") and parent.ZIndex or 1) + 3
     badge.Parent = parent
 
     if iconKind == "sliders" then
         local xs = { 4, 10, 16 }
-        local knobYs = { 6, 12, 8 }
+        local knobYs = { 12, 7, 13 }
         for i = 1, 3 do
             local x = xs[i]
             local ky = knobYs[i]
 
-            local topBar = Instance.new("Frame")
-            topBar.Size = UDim2.fromOffset(2, math.max(1, ky - 3))
-            topBar.Position = UDim2.fromOffset(x, 2)
-            topBar.BorderSizePixel = 0
-            topBar.Parent = badge
-
-            local botBar = Instance.new("Frame")
-            botBar.Size = UDim2.fromOffset(2, math.max(1, 18 - (ky + 3)))
-            botBar.Position = UDim2.fromOffset(x, ky + 3)
-            botBar.BorderSizePixel = 0
-            botBar.Parent = badge
+            local line = Instance.new("Frame")
+            line.Name = "SubGroupIconLine"
+            line.Size = UDim2.fromOffset(2, 14)
+            line.Position = UDim2.fromOffset(x - 1, 3)
+            line.BackgroundColor3 = Color3.fromRGB(165, 175, 225)
+            line.BorderSizePixel = 0
+            line.ZIndex = badge.ZIndex
+            line.Parent = badge
 
             local knob = Instance.new("Frame")
-            knob.Size = UDim2.fromOffset(6, 6)
-            knob.Position = UDim2.fromOffset(x - 2, ky - 2)
+            knob.Name = "SubGroupIconKnob"
+            knob.Size = UDim2.fromOffset(8, 3)
+            knob.Position = UDim2.fromOffset(x - 4, ky)
+            knob.BackgroundColor3 = Color3.fromRGB(215, 222, 255)
             knob.BorderSizePixel = 0
+            knob.ZIndex = badge.ZIndex + 1
             knob.Parent = badge
             Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
         end
     elseif iconKind == "palette" then
         local disc = Instance.new("Frame")
+        disc.Name = "SubGroupIconDisc"
         disc.Size = UDim2.fromOffset(16, 16)
         disc.Position = UDim2.fromOffset(2, 2)
+        disc.BackgroundColor3 = Color3.fromRGB(165, 175, 225)
+        disc.BackgroundTransparency = 0.88
         disc.BorderSizePixel = 0
+        disc.ZIndex = badge.ZIndex
         disc.Parent = badge
         Instance.new("UICorner", disc).CornerRadius = UDim.new(1, 0)
 
+        local ring = Instance.new("UIStroke")
+        ring.Name = "SubGroupIconRing"
+        ring.Thickness = 1.5
+        ring.Color = Color3.fromRGB(175, 185, 235)
+        ring.Parent = disc
+
         local dots = {
-            { 5, 5 },
-            { 11, 5 },
-            { 5, 11 },
+            { 4, 5, Color3.fromRGB(230, 236, 255) },
+            { 9, 4, Color3.fromRGB(195, 206, 255) },
+            { 11, 9, Color3.fromRGB(165, 178, 240) },
         }
         for _, pt in ipairs(dots) do
             local dot = Instance.new("Frame")
+            dot.Name = "SubGroupIconDot"
             dot.Size = UDim2.fromOffset(3, 3)
             dot.Position = UDim2.fromOffset(pt[1], pt[2])
+            dot.BackgroundColor3 = pt[3]
             dot.BorderSizePixel = 0
+            dot.ZIndex = badge.ZIndex + 1
             dot.Parent = disc
             Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
         end
@@ -165,7 +180,7 @@ end
 		divider.BorderSizePixel = 0
 		divider.Parent = card
 
-		table.insert(self.cardBundles, { card = card, stroke = stroke, grip = grip, lbl = lbl, div = divider })
+		table.insert(self.cardBundles, { card = card, stroke = stroke, grip = grip, lbl = lbl, div = divider, icon = customIcon })
 		table.insert(self.searchableEntries, {
 			widget = card,
 			keyword = string.lower(subTitle),

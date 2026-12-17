@@ -722,7 +722,7 @@ function Rows.new(themeMod, state, onStyleDirty)
                 orb = orb,
                 grad = grad,
                 baseOrbA = palDef.OrbA or palDef.Accent or Color3.fromRGB(115, 125, 245),
-                baseOrbB = palDef.OrbB or Color3.fromRGB(72, 62, 165),
+                baseOrbB = palDef.OrbB or palDef.OrbA or Color3.fromRGB(72, 62, 165),
                 label = nameLbl,
             })
         end

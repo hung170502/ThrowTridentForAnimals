@@ -3,6 +3,10 @@ local UserInputService = game:GetService("UserInputService")
 
 local Rows = {}
 
+local ICON_ASSETS = {
+	sliders = "rbxassetid://75780544616650",
+}
+
 local function toNum(val: any, fallback: number): number
 	if type(val) == "number" then
 		return val
@@ -31,98 +35,22 @@ local function applyToneShade(col: Color3, tone: number): Color3
 	end
 end
 
-local function buildSystemGlyph(parent: Instance, iconKind: string, accentCol: Color3, mutedCol: Color3): GuiObject?
-	if iconKind ~= "sliders" and iconKind ~= "palette" then
-		return nil
+local function resolveIconAsset(iconKind: string, titleText: string): string?
+	local key = string.lower(string.gsub(tostring(iconKind or ""), "^%s*(.-)%s*$", "%1"))
+	if ICON_ASSETS[key] then
+		return ICON_ASSETS[key]
 	end
 
-	local canvas = Instance.new("Frame")
-	canvas.Name = "SystemGlyph_" .. iconKind
-	canvas.Size = UDim2.fromOffset(18, 18)
-	canvas.Position = UDim2.fromOffset(2, 2)
-	canvas.BackgroundTransparency = 1
-	canvas.BorderSizePixel = 0
-	canvas.Parent = parent
-
-	if iconKind == "sliders" then
-		local function px(v24: number): number
-			return math.round(v24 * 18 / 24)
-		end
-
-		local slidersSpec = {
-			{ x24 = 5, barY24 = 14 },
-			{ x24 = 12, barY24 = 8 },
-			{ x24 = 19, barY24 = 16 },
-		}
-
-		for _, item in ipairs(slidersSpec) do
-			local cx = px(item.x24)
-			local by = px(item.barY24)
-			local topStart = px(3)
-			local botEnd = px(21)
-
-			local topH = math.max(0, (by - 1) - topStart)
-			if topH > 0 then
-				local topSeg = Instance.new("Frame")
-				topSeg.Size = UDim2.fromOffset(2, topH)
-				topSeg.Position = UDim2.fromOffset(cx, topStart)
-				topSeg.BackgroundColor3 = mutedCol
-				topSeg.BorderSizePixel = 0
-				topSeg.Parent = canvas
-				Instance.new("UICorner", topSeg).CornerRadius = UDim.new(1, 0)
-			end
-
-			local botStart = by + 2
-			local botH = math.max(0, botEnd - botStart)
-			if botH > 0 then
-				local botSeg = Instance.new("Frame")
-				botSeg.Size = UDim2.fromOffset(2, botH)
-				botSeg.Position = UDim2.fromOffset(cx, botStart)
-				botSeg.BackgroundColor3 = mutedCol
-				botSeg.BorderSizePixel = 0
-				botSeg.Parent = canvas
-				Instance.new("UICorner", botSeg).CornerRadius = UDim.new(1, 0)
-			end
-
-			local bar = Instance.new("Frame")
-			bar.Size = UDim2.fromOffset(6, 2)
-			bar.Position = UDim2.fromOffset(cx - 2, by)
-			bar.BackgroundColor3 = accentCol
-			bar.BorderSizePixel = 0
-			bar.Parent = canvas
-			Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
-		end
-	elseif iconKind == "palette" then
-		local ring = Instance.new("Frame")
-		ring.Size = UDim2.fromOffset(14, 14)
-		ring.Position = UDim2.fromOffset(2, 2)
-		ring.BackgroundTransparency = 1
-		ring.BorderSizePixel = 0
-		ring.Parent = canvas
-		Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
-
-		local ringStroke = Instance.new("UIStroke")
-		ringStroke.Thickness = 1.4
-		ringStroke.Color = accentCol
-		ringStroke.Parent = ring
-
-		local dots = {
-			{ 4, 4, accentCol },
-			{ 9, 4, mutedCol },
-			{ 4, 9, mutedCol },
-		}
-		for _, pt in ipairs(dots) do
-			local pip = Instance.new("Frame")
-			pip.Size = UDim2.fromOffset(2, 2)
-			pip.Position = UDim2.fromOffset(pt[1], pt[2])
-			pip.BackgroundColor3 = pt[3]
-			pip.BorderSizePixel = 0
-			pip.Parent = ring
-			Instance.new("UICorner", pip).CornerRadius = UDim.new(1, 0)
+	-- Nếu iconKind truyền vào là glyph/ký tự lỗi (ví dụ "□", "\u{FFFD}", hoặc chuỗi không phải chữ/số thường)
+	-- ở nhóm "GIAO DIỆN" thì tự map sang icon sliders đã chọn
+	local cleanTitle = string.upper(tostring(titleText or ""))
+	if key == "" or key == "□" or key == "▯" or string.find(cleanTitle, "GIAO DI", 1, true) then
+		if key ~= "palette" and key ~= "star" and key ~= "diamond" and key ~= "orb" then
+			return ICON_ASSETS.sliders
 		end
 	end
 
-	return canvas
+	return nil
 end
 
 function Rows.new(themeMod, state, onStyleDirty)
@@ -235,6 +163,7 @@ function Rows.new(themeMod, state, onStyleDirty)
 		local safeOrder = toNum(order, 1)
 		local safeTitle = tostring(titleText or "")
 		local safeIcon = tostring(iconKind or "")
+		local initPal = getPal()
 
 		local container = Instance.new("Frame")
 		container.Name = "Group_" .. safeTitle
@@ -268,12 +197,26 @@ function Rows.new(themeMod, state, onStyleDirty)
 		badgeStroke.Thickness = 1
 		badgeStroke.Parent = badge
 
-		local initPal = getPal()
-		local customGlyph = buildSystemGlyph(badge, safeIcon, initPal.Accent or Color3.fromRGB(115, 125, 245), initPal.Muted or Color3.fromRGB(154, 162, 202))
-
+		local assetId = resolveIconAsset(safeIcon, safeTitle)
+		local iconImg: ImageLabel? = nil
 		local iconLbl: TextLabel? = nil
-		if not customGlyph then
+
+		if assetId then
+			local img = Instance.new("ImageLabel")
+			img.Name = "GroupIcon"
+			img.AnchorPoint = Vector2.new(0.5, 0.5)
+			img.Position = UDim2.fromScale(0.5, 0.5)
+			img.Size = UDim2.fromOffset(14, 14)
+			img.BackgroundTransparency = 1
+			img.BorderSizePixel = 0
+			img.Image = assetId
+			img.ImageColor3 = initPal.Accent or Color3.fromRGB(115, 125, 245)
+			img.ScaleType = Enum.ScaleType.Fit
+			img.Parent = badge
+			iconImg = img
+		else
 			local lbl = Instance.new("TextLabel")
+			lbl.Name = "GroupGlyph"
 			lbl.Size = UDim2.fromScale(1, 1)
 			lbl.BackgroundTransparency = 1
 			lbl.Font = Enum.Font.GothamBold
@@ -332,8 +275,8 @@ function Rows.new(themeMod, state, onStyleDirty)
 		table.insert(registry.subHeaders, {
 			badge = badge,
 			badgeStroke = badgeStroke,
+			iconImg = iconImg,
 			iconLbl = iconLbl,
-			iconKind = safeIcon,
 			titleLbl = titleLbl,
 			line = line,
 			chevron = chevron,
@@ -910,6 +853,9 @@ function Rows.new(themeMod, state, onStyleDirty)
 		for _, sh in ipairs(registry.subHeaders) do
 			sh.badge.BackgroundColor3 = pal.BgCard
 			sh.badgeStroke.Color = pal.Line
+			if sh.iconImg then
+				sh.iconImg.ImageColor3 = pal.Accent
+			end
 			if sh.iconLbl then
 				sh.iconLbl.TextColor3 = pal.Accent
 			end

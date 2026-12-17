@@ -14,14 +14,21 @@ function Sidebar.new(navScroll, contentScroll)
 		drawToken = 0,
 	}
 
+	local parentContainer = navScroll.Parent or navScroll
 	local overlay = Instance.new("Frame")
 	overlay.Name = "ZigZagOverlay"
-	overlay.Size = UDim2.new(1, 0, 0, 600)
-	overlay.Position = UDim2.fromOffset(0, 0)
+	overlay.Size = navScroll.Size
+	overlay.Position = navScroll.Position
 	overlay.BackgroundTransparency = 1
 	overlay.BorderSizePixel = 0
-	overlay.ZIndex = 2
-	overlay.Parent = navScroll
+	overlay.ClipsDescendants = true
+	overlay.ZIndex = navScroll.ZIndex + 2
+	overlay.Parent = parentContainer
+
+	local function syncOverlayBounds()
+		overlay.Size = navScroll.Size
+		overlay.Position = navScroll.Position
+	end
 
 	local function clearOverlay()
 		for _, child in ipairs(overlay:GetChildren()) do
@@ -29,15 +36,11 @@ function Sidebar.new(navScroll, contentScroll)
 		end
 	end
 
-	local function getPaddingOffset(): number
-		local list = navScroll:FindFirstChildOfClass("UIListLayout")
-		return (list and list.Padding.Offset) or 2
-	end
-
 	function self.connectZigZagLines(lineCol: Color3)
 		self.lastLineCol = lineCol
 		self.drawToken += 1
 		local token = self.drawToken
+		syncOverlayBounds()
 		clearOverlay()
 
 		task.spawn(function()
@@ -45,62 +48,37 @@ function Sidebar.new(navScroll, contentScroll)
 			if token ~= self.drawToken then
 				return
 			end
+			syncOverlayBounds()
 			clearOverlay()
 
-			local orderedVisible = {}
-			for _, child in ipairs(navScroll:GetChildren()) do
-				if child ~= overlay and child:IsA("GuiObject") and child.Visible then
-					table.insert(orderedVisible, child)
-				end
-			end
-
-			table.sort(orderedVisible, function(a, b)
-				if a.LayoutOrder ~= b.LayoutOrder then
-					return a.LayoutOrder < b.LayoutOrder
-				end
-				return a.Name < b.Name
-			end)
-
-			local gapY = getPaddingOffset()
-			local currentTop = 0
-			local topByObj = {}
-
-			for i, obj in ipairs(orderedVisible) do
-				topByObj[obj] = currentTop
-				local h = obj.Size.Y.Offset
-				if h <= 0 then
-					h = 28
-				end
-				currentTop += h
-				if i < #orderedVisible then
-					currentTop += gapY
-				end
-			end
-
-			overlay.Size = UDim2.new(1, 0, 0, math.max(currentTop + 20, 200))
-
-			local points = {}
+			local visibleItems = {}
 			for _, entry in ipairs(self.subTabRows) do
 				local row = entry.row
 				local nav = self.navButtons[entry.routeId]
-				if row and row.Visible and nav and nav.ringOuter and topByObj[row] ~= nil then
-					local rowH = row.Size.Y.Offset > 0 and row.Size.Y.Offset or 28
-					local cy = topByObj[row] + (rowH * 0.5)
-					local cx = nav.ringOuter.Position.X.Offset + (nav.ringOuter.Size.X.Offset * 0.5)
-					table.insert(points, {
-						x = cx,
-						y = cy,
+				if row and row.Visible and nav and nav.ringOuter and nav.ringOuter.Visible then
+					table.insert(visibleItems, {
+						row = row,
+						node = nav.ringOuter,
 						order = row.LayoutOrder,
 					})
 				end
 			end
 
-			table.sort(points, function(a, b)
+			table.sort(visibleItems, function(a, b)
 				return a.order < b.order
 			end)
 
-			if #points < 2 then
+			if #visibleItems < 2 then
 				return
+			end
+
+			local ovAbs = overlay.AbsolutePosition
+			local points = {}
+			for _, item in ipairs(visibleItems) do
+				local n = item.node
+				local cx = (n.AbsolutePosition.X - ovAbs.X) + (n.AbsoluteSize.X * 0.5)
+				local cy = (n.AbsolutePosition.Y - ovAbs.Y) + (n.AbsoluteSize.Y * 0.5)
+				table.insert(points, { x = cx, y = cy })
 			end
 
 			for i = 1, #points - 1 do
@@ -122,12 +100,18 @@ function Sidebar.new(navScroll, contentScroll)
 					seg.BackgroundColor3 = lineCol
 					seg.BackgroundTransparency = 0.2
 					seg.BorderSizePixel = 0
-					seg.ZIndex = 2
+					seg.ZIndex = overlay.ZIndex + 1
 					seg.Parent = overlay
 				end
 			end
 		end)
 	end
+
+	navScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		if self.lastLineCol then
+			self.connectZigZagLines(self.lastLineCol)
+		end
+	end)
 
 	function self.createRoutePage(routeId: string)
 		local holder = Instance.new("Frame")

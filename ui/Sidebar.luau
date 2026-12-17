@@ -3,7 +3,135 @@ local RunService = game:GetService("RunService")
 
 local Sidebar = {}
 
-function Sidebar.new(navScroll, contentScroll)
+local FALLBACK_IDS = {
+	home = "rbxassetid://109841253338329",
+	egg = "rbxassetid://72669221096319",
+	farm = "rbxassetid://100976494216154",
+	event = "rbxassetid://72669221096319",
+	player = "rbxassetid://114567720540659",
+	players = "rbxassetid://114567720540659",
+	system = "rbxassetid://75780544616650",
+	sliders = "rbxassetid://75780544616650",
+	ui_color = "rbxassetid://127369887384101",
+	default_icon = "rbxassetid://112330254035751",
+	quick_bar = "rbxassetid://109718589733073",
+	chevron_right = "rbxassetid://101007429951147",
+}
+
+local KEY_ALIASES = {
+	["home"] = "home",
+	["nha"] = "home",
+	["nhà"] = "home",
+	["egg"] = "egg",
+	["trom"] = "egg",
+	["trộm"] = "egg",
+	["farm"] = "farm",
+	["event"] = "event",
+	["events"] = "event",
+	["su kien"] = "event",
+	["sự kiện"] = "event",
+	["player"] = "players",
+	["players"] = "players",
+	["nguoi choi"] = "players",
+	["người chơi"] = "players",
+	["system"] = "sliders",
+	["sliders"] = "sliders",
+	["he thong"] = "sliders",
+	["hệ thống"] = "sliders",
+	["giao dien"] = "sliders",
+	["giao diện"] = "sliders",
+}
+
+local function resolveSidebarIconKey(rawKey: any, titleHint: any?): string
+	for _, candidate in ipairs({ rawKey, titleHint }) do
+		if candidate ~= nil then
+			local s = string.lower(string.gsub(tostring(candidate), "^%s*(.-)%s*$", "%1"))
+			if KEY_ALIASES[s] then
+				return KEY_ALIASES[s]
+			end
+			if FALLBACK_IDS[s] then
+				return s
+			end
+
+			local upper = string.upper(s)
+			if string.find(upper, "HOME", 1, true) or string.find(upper, "NH", 1, true) then
+				return "home"
+			end
+			if string.find(upper, "FARM", 1, true) then
+				return "farm"
+			end
+			if (string.find(upper, "NG", 1, true) and string.find(upper, "CH", 1, true)) or string.find(upper, "PLAYER", 1, true) then
+				return "players"
+			end
+			if string.find(upper, "KI", 1, true) or string.find(upper, "EVENT", 1, true) then
+				return "event"
+			end
+			if string.find(upper, "TR", 1, true) or string.find(upper, "EGG", 1, true) then
+				return "egg"
+			end
+			if string.find(upper, "TH", 1, true) or string.find(upper, "SYSTEM", 1, true) or string.find(upper, "GIAO DI", 1, true) then
+				return "sliders"
+			end
+		end
+	end
+	return "sliders"
+end
+
+local function resolveIconsModule(iconsMod: any)
+	if type(iconsMod) == "table" and type(iconsMod.create) == "function" then
+		return iconsMod
+	end
+
+	local okEnv, env = pcall(getgenv)
+	if okEnv and type(env) == "table" then
+		local sharedHub = env.DivineHub or env.DivineHubShared
+		if type(sharedHub) == "table" then
+			if type(sharedHub.Icons) == "table" and type(sharedHub.Icons.create) == "function" then
+				return sharedHub.Icons
+			end
+			if type(sharedHub.assets) == "table"
+				and type(sharedHub.assets.Icons) == "table"
+				and type(sharedHub.assets.Icons.create) == "function"
+			then
+				return sharedHub.assets.Icons
+			end
+		end
+	end
+
+	local okScript, cur = pcall(function()
+		return script and script.Parent or nil
+	end)
+	if not okScript or typeof(cur) ~= "Instance" then
+		return nil
+	end
+
+	for _ = 1, 6 do
+		if typeof(cur) ~= "Instance" then
+			break
+		end
+		local assetsFolder = cur:FindFirstChild("assets")
+		local candidate = assetsFolder and assetsFolder:FindFirstChild("Icons")
+		if candidate and candidate:IsA("ModuleScript") then
+			local ok, mod = pcall(require, candidate)
+			if ok and type(mod) == "table" and type(mod.create) == "function" then
+				return mod
+			end
+		end
+		local okParent, nextParent = pcall(function()
+			return cur.Parent
+		end)
+		if not okParent or typeof(nextParent) ~= "Instance" then
+			break
+		end
+		cur = nextParent
+	end
+
+	return nil
+end
+
+function Sidebar.new(navScroll, contentScroll, iconsMod)
+	local activeIcons = resolveIconsModule(iconsMod)
+
 	local self = {
 		activeRoute = "Server",
 		routePages = {},
@@ -36,14 +164,37 @@ function Sidebar.new(navScroll, contentScroll)
 		end
 	end
 
-	local GLYPH_MAP = {
-		home = "⌂",
-		egg = "◈",
-		farm = "❖",
-		event = "✦",
-		player = "◉",
-		system = "⚙",
-	}
+	local function mountNavIcon(parent: Instance, iconKey: any, titleText: string, zIndex: number): ImageLabel
+		local resolvedKey = resolveSidebarIconKey(iconKey, titleText)
+		local img: ImageLabel? = nil
+
+		if activeIcons then
+			img = activeIcons.create(parent, resolvedKey, {
+				name = "NavIcon_" .. resolvedKey,
+				size = UDim2.fromOffset(15, 15),
+				pos = UDim2.fromScale(0.5, 0.5),
+				anchor = Vector2.new(0.5, 0.5),
+				zIndex = zIndex,
+			}, titleText)
+		end
+
+		if not img then
+			local created = Instance.new("ImageLabel")
+			created.Name = "NavIcon_" .. resolvedKey
+			created.AnchorPoint = Vector2.new(0.5, 0.5)
+			created.Position = UDim2.fromScale(0.5, 0.5)
+			created.Size = UDim2.fromOffset(15, 15)
+			created.BackgroundTransparency = 1
+			created.BorderSizePixel = 0
+			created.Image = FALLBACK_IDS[resolvedKey] or FALLBACK_IDS.sliders
+			created.ScaleType = Enum.ScaleType.Fit
+			created.ZIndex = zIndex
+			created.Parent = parent
+			img = created
+		end
+
+		return img
+	end
 
 	function self.connectZigZagLines(lineCol: Color3)
 		self.lastLineCol = lineCol
@@ -146,9 +297,8 @@ function Sidebar.new(navScroll, contentScroll)
 		return holder
 	end
 
-	function self.createMainNavItem(routeId: string, titleText: string, iconGlyph: string, order: number, hasChildren: any)
+	function self.createMainNavItem(routeId: string, titleText: string, iconKey: string, order: number, hasChildren: any)
 		local showArrow = (hasChildren == true or hasChildren == "v" or hasChildren == "▾")
-		local displayGlyph = GLYPH_MAP[string.lower(tostring(iconGlyph))] or iconGlyph
 
 		local btn = Instance.new("TextButton")
 		btn.LayoutOrder = order
@@ -171,15 +321,15 @@ function Sidebar.new(navScroll, contentScroll)
 		bar.Parent = btn
 		Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
 
-		local icon = Instance.new("TextLabel")
-		icon.Size = UDim2.fromOffset(18, 18)
-		icon.Position = UDim2.new(0, 14, 0.5, -9)
-		icon.BackgroundTransparency = 1
-		icon.Font = Enum.Font.GothamBold
-		icon.TextSize = 13
-		icon.Text = displayGlyph
-		icon.ZIndex = 4
-		icon.Parent = btn
+		local iconHolder = Instance.new("Frame")
+		iconHolder.Name = "NavIconHolder"
+		iconHolder.Size = UDim2.fromOffset(18, 18)
+		iconHolder.Position = UDim2.new(0, 14, 0.5, -9)
+		iconHolder.BackgroundTransparency = 1
+		iconHolder.ZIndex = 4
+		iconHolder.Parent = btn
+
+		local iconImg = mountNavIcon(iconHolder, iconKey, titleText, 4)
 
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.new(1, -56, 1, 0)
@@ -205,12 +355,14 @@ function Sidebar.new(navScroll, contentScroll)
 		self.navButtons[routeId] = {
 			button = btn,
 			bar = bar,
-			icon = icon,
+			icon = iconImg,
 			label = lbl,
 			arrow = arrow,
 			title = string.upper(titleText),
 			setIconColor = function(col: Color3)
-				icon.TextColor3 = col
+				if iconImg and iconImg.Parent then
+					iconImg.ImageColor3 = col
+				end
 			end,
 		}
 

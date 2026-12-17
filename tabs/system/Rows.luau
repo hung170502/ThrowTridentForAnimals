@@ -55,7 +55,7 @@ local function resolveFallbackKey(iconKey: any, titleHint: any?): string
 			if s == "chevron-right" or s == "chevron_right" or s == "chevron" or s == "v" or s == ">" then
 				return "chevron_right"
 			end
-			if s == "home" or s == "trang chu" or s == "trang chủ" then
+			if s == "home" or s == "nha" or s == "nhà" or s == "trang chu" or s == "trang chủ" then
 				return "home"
 			end
 			if s == "farm" or s == "auto farm" or s == "autofarm" then
@@ -67,13 +67,33 @@ local function resolveFallbackKey(iconKey: any, titleHint: any?): string
 			if s == "giao dien mau" or s == "giao diện màu" or s == "color_ui" then
 				return "ui_color"
 			end
-			if s == "giao dien" or s == "giao diện" or s == "interface" or s == "ui" or s == "he thong" or s == "hệ thống" then
+			if s == "giao dien"
+				or s == "giao diện"
+				or s == "interface"
+				or s == "ui"
+				or s == "he thong"
+				or s == "hệ thống"
+				or s == "cau hinh"
+				or s == "cấu hình"
+			then
 				return "sliders"
 			end
-			if s == "hub game" or s == "hud game" or s == "hud_game" or s == "game" or s == "hud" or s == "hub" then
+			if s == "hub game"
+				or s == "hud game"
+				or s == "hud_game"
+				or s == "game"
+				or s == "hud"
+				or s == "hub"
+				or s == "su kien"
+				or s == "sự kiện"
+				or s == "trom"
+				or s == "trộm"
+				or s == "server"
+				or s == "webhook"
+			then
 				return "hub_game"
 			end
-			if s == "mac dinh" or s == "mặc định" or s == "default" then
+			if s == "mac dinh" or s == "mặc định" or s == "default" or s == "toi uu" or s == "tối ưu" then
 				return "default_icon"
 			end
 			if s == "quick bar" or s == "quickbar" then
@@ -84,7 +104,7 @@ local function resolveFallbackKey(iconKey: any, titleHint: any?): string
 			if string.find(upper, "CHEVRON", 1, true) then
 				return "chevron_right"
 			end
-			if string.find(upper, "HOME", 1, true) or string.find(upper, "TRANG CH", 1, true) then
+			if string.find(upper, "HOME", 1, true) or string.find(upper, "NH", 1, true) or string.find(upper, "TRANG CH", 1, true) then
 				return "home"
 			end
 			if string.find(upper, "FARM", 1, true) then
@@ -96,13 +116,20 @@ local function resolveFallbackKey(iconKey: any, titleHint: any?): string
 			if string.find(upper, "GIAO DI", 1, true) and string.find(upper, "M", 1, true) then
 				return "ui_color"
 			end
-			if string.find(upper, "GIAO DI", 1, true) or string.find(upper, "TH", 1, true) then
+			if string.find(upper, "GIAO DI", 1, true) or string.find(upper, "TH", 1, true) or string.find(upper, "C", 1, true) then
 				return "sliders"
 			end
-			if string.find(upper, "HUD", 1, true) or string.find(upper, "HUB", 1, true) or string.find(upper, "GAME", 1, true) then
+			if string.find(upper, "HUD", 1, true)
+				or string.find(upper, "HUB", 1, true)
+				or string.find(upper, "GAME", 1, true)
+				or string.find(upper, "KI", 1, true)
+				or string.find(upper, "TR", 1, true)
+				or string.find(upper, "SERVER", 1, true)
+				or string.find(upper, "WEBHOOK", 1, true)
+			then
 				return "hub_game"
 			end
-			if string.find(upper, "M", 1, true) and string.find(upper, "NH", 1, true) then
+			if string.find(upper, "M", 1, true) or string.find(upper, "T", 1, true) then
 				return "default_icon"
 			end
 			if string.find(upper, "QUICK", 1, true) or string.find(upper, "BAR", 1, true) then
@@ -185,6 +212,7 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 		themedIcons = {},
 		chevrons = {},
 		sidebarItems = {},
+		scrollFrames = {},
 	}
 
 	local function getPal()
@@ -279,7 +307,6 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 	local function syncChevronVisual(entry, isExpanded: boolean, pal)
 		local activePal = pal or getPal()
 		if entry.icon then
-			-- chevron_right gốc trỏ sang phải: xoay 0 khi mở (v-like / xuống) hoặc 90 khi đóng (>)
 			entry.icon.Rotation = isExpanded and 90 or 0
 			entry.icon.ImageColor3 = activePal.Muted
 		end
@@ -300,6 +327,26 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 		div.BorderSizePixel = 0
 		div.Parent = parent
 		table.insert(registry.dividers, div)
+	end
+
+	-- Giữ thanh scroll nằm gọn trong khung bo góc, không chạm viền dưới
+	local function polishScrollFrame(scroll: Instance?)
+		if typeof(scroll) ~= "Instance" or not scroll:IsA("ScrollingFrame") then
+			return
+		end
+		scroll.ClipsDescendants = true
+		scroll.ScrollBarThickness = 4
+		scroll.ScrollBarImageTransparency = 0.35
+		scroll.TopImage = "rbxasset://textures/ui/Scroll/scroll-middle.png"
+		scroll.BottomImage = "rbxasset://textures/ui/Scroll/scroll-middle.png"
+		scroll.Size = UDim2.new(1, -6, 1, -12)
+		scroll.Position = UDim2.new(0, 0, 0, 6)
+
+		if typeof(scroll.Parent) == "Instance" and (scroll.Parent:IsA("Frame") or scroll.Parent:IsA("CanvasGroup")) then
+			scroll.Parent.ClipsDescendants = true
+		end
+
+		table.insert(registry.scrollFrames, scroll)
 	end
 
 	local function createCustomIcon48(parent: Instance, order: number, showDivider: boolean?)
@@ -405,10 +452,12 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 		titleLbl.Parent = wrap
 		table.insert(registry.headers, titleLbl)
 
+		-- Kéo line sát tiêu đề hơn để không bị hổng khoảng trống lớn bên trái
 		local line = Instance.new("Frame")
-		line.AnchorPoint = Vector2.new(1, 0.5)
-		line.Position = UDim2.new(1, 0, 0.5, 0)
-		line.Size = UDim2.new(0.62, 0, 0, 1)
+		line.Name = "SectionRule"
+		line.AnchorPoint = Vector2.new(0, 0.5)
+		line.Position = UDim2.new(0, xOffset + 92, 0.5, 0)
+		line.Size = UDim2.new(1, -(xOffset + 100), 0, 1)
 		line.BorderSizePixel = 0
 		line.Parent = wrap
 		table.insert(registry.dividers, line)
@@ -474,7 +523,6 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 		titleLbl.Text = string.upper(safeTitle)
 		titleLbl.Parent = headerBtn
 
-		-- Đường kẻ ngang ngắn gọn, sát tiêu đề hơn và chừa khoảng trống bên phải cho chevron
 		local line = Instance.new("Frame")
 		line.Name = "HeaderRule"
 		line.AnchorPoint = Vector2.new(0, 0.5)
@@ -543,7 +591,7 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 		return container, body
 	end
 
-	-- Gắn icon vào các nút/mục trong Sidebar (hỗ trợ cả TextButton, ImageButton, Frame chứa TextLabel)
+	-- Gắn icon lại sạch sẽ vào Sidebar (không chèn chồng vào chevron/search/divider/sub-dot)
 	local function bindSidebarIcons(sidebarRoot: Instance?, itemMap: { [string]: string }?, activeMatcher: ((Instance, string) -> boolean)?)
 		if typeof(sidebarRoot) ~= "Instance" then
 			return
@@ -551,21 +599,35 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 
 		local customMap = itemMap or {}
 		local defaultSidebarKeys = {
+			["nha"] = "home",
+			["nhà"] = "home",
 			["home"] = "home",
 			["trang chu"] = "home",
 			["trang chủ"] = "home",
+
+			["trom"] = "hub_game",
+			["trộm"] = "hub_game",
 			["farm"] = "farm",
-			["auto farm"] = "farm",
-			["autofarm"] = "farm",
-			["players"] = "players",
-			["player"] = "players",
+			["su kien"] = "hub_game",
+			["sự kiện"] = "hub_game",
+
 			["nguoi choi"] = "players",
 			["người chơi"] = "players",
-			["system"] = "sliders",
+			["players"] = "players",
+			["player"] = "players",
+
 			["he thong"] = "sliders",
 			["hệ thống"] = "sliders",
+			["system"] = "sliders",
 			["giao dien"] = "sliders",
 			["giao diện"] = "sliders",
+
+			["server"] = "hub_game",
+			["webhook"] = "hub_game",
+			["toi uu"] = "default_icon",
+			["tối ưu"] = "default_icon",
+			["cau hinh"] = "sliders",
+			["cấu hình"] = "sliders",
 		}
 
 		local function resolveSidebarKey(inst: Instance, textHint: string): string?
@@ -589,7 +651,7 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 			end
 
 			local combined = string.upper(inst.Name .. " " .. textHint)
-			if string.find(combined, "HOME", 1, true) or string.find(combined, "TRANG CH", 1, true) then
+			if string.find(combined, "HOME", 1, true) or string.find(combined, "NH", 1, true) then
 				return "home"
 			end
 			if string.find(combined, "FARM", 1, true) then
@@ -601,68 +663,76 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 			if string.find(combined, "TH", 1, true) or string.find(combined, "GIAO DI", 1, true) or string.find(combined, "SYSTEM", 1, true) then
 				return "sliders"
 			end
+			if string.find(combined, "KI", 1, true) or string.find(combined, "TR", 1, true) or string.find(combined, "SERVER", 1, true) or string.find(combined, "WEBHOOK", 1, true) then
+				return "hub_game"
+			end
+			if string.find(combined, "T", 1, true) or string.find(combined, "M", 1, true) then
+				return "default_icon"
+			end
 			return nil
 		end
 
 		for _, desc in ipairs(sidebarRoot:GetDescendants()) do
 			if (desc:IsA("TextButton") or desc:IsA("ImageButton") or desc:IsA("Frame"))
+				and not string.find(string.lower(desc.Name), "search", 1, true)
 				and not string.find(string.lower(desc.Name), "icon", 1, true)
 				and not string.find(string.lower(desc.Name), "divider", 1, true)
+				and not string.find(string.lower(desc.Name), "line", 1, true)
+				and not desc:FindFirstAncestorWhichIsA("TextBox")
 			then
 				local lbl = desc:FindFirstChildWhichIsA("TextLabel", true)
 				local hint = lbl and lbl.Text or (desc:IsA("TextButton") and desc.Text or "")
-				local key = resolveSidebarKey(desc, hint)
-
-				if key and not desc:FindFirstChild("SidebarNavIcon", true) then
-					local existingImg = desc:FindFirstChildWhichIsA("ImageLabel", false)
-					local targetContainer: Instance = desc
-
-					if existingImg and existingImg.Size.X.Offset <= 28 and existingImg.Size.Y.Offset <= 28 then
-						existingImg.Name = "SidebarNavIcon"
-						if activeIcons then
-							activeIcons.apply(existingImg, key, {
-								color = getPal().Muted,
-							}, hint)
-						else
-							existingImg.Image = FALLBACK_IDS[key] or FALLBACK_IDS.sliders
-							existingImg.ScaleType = Enum.ScaleType.Fit
-							existingImg.ImageColor3 = getPal().Muted
-						end
-						table.insert(registry.sidebarItems, {
-							container = desc,
-							icon = existingImg,
-							textHint = hint,
-							matcher = activeMatcher,
-						})
-					else
-						local iconHolder = Instance.new("Frame")
-						iconHolder.Name = "SidebarIconHolder"
-						iconHolder.AnchorPoint = Vector2.new(0, 0.5)
-						iconHolder.Position = UDim2.new(0, 8, 0.5, 0)
-						iconHolder.Size = UDim2.fromOffset(18, 18)
-						iconHolder.BackgroundTransparency = 1
-						iconHolder.Parent = targetContainer
-
-						local createdIcon = mountIcon(
-							iconHolder,
-							key,
-							UDim2.fromOffset(14, 14),
-							getPal().Muted,
-							"SidebarNavIcon",
-							hint
-						)
-
-						if lbl and lbl.Position.X.Offset < 28 then
-							lbl.Position = UDim2.new(lbl.Position.X.Scale, math.max(lbl.Position.X.Offset, 30), lbl.Position.Y.Scale, lbl.Position.Y.Offset)
-						end
-
-						if createdIcon then
+				if hint ~= "" and #hint <= 28 and not desc:FindFirstChild("SidebarNavIcon", true) then
+					local key = resolveSidebarKey(desc, hint)
+					if key then
+						local existingImg = desc:FindFirstChildWhichIsA("ImageLabel", false)
+						if existingImg and existingImg.Size.X.Offset <= 24 and existingImg.Size.Y.Offset <= 24 then
+							existingImg.Name = "SidebarNavIcon"
+							if activeIcons then
+								activeIcons.apply(existingImg, key, {
+									color = getPal().Muted,
+								}, hint)
+							else
+								existingImg.Image = FALLBACK_IDS[key] or FALLBACK_IDS.sliders
+								existingImg.ScaleType = Enum.ScaleType.Fit
+								existingImg.ImageColor3 = getPal().Muted
+							end
 							table.insert(registry.sidebarItems, {
 								container = desc,
-								icon = createdIcon,
+								icon = existingImg,
 								textHint = hint,
 								matcher = activeMatcher,
 							})
+						else
+							local holder = Instance.new("Frame")
+							holder.Name = "SidebarIconHolder"
+							holder.AnchorPoint = Vector2.new(0, 0.5)
+							holder.Position = UDim2.new(0, 10, 0.5, 0)
+							holder.Size = UDim2.fromOffset(16, 16)
+							holder.BackgroundTransparency = 1
+							holder.Parent = desc
+
+							local created = mountIcon(
+								holder,
+								key,
+								UDim2.fromOffset(14, 14),
+								getPal().Muted,
+								"SidebarNavIcon",
+								hint
+							)
+
+							if lbl and lbl.Position.X.Offset < 28 then
+								lbl.Position = UDim2.new(lbl.Position.X.Scale, math.max(lbl.Position.X.Offset, 32), lbl.Position.Y.Scale, lbl.Position.Y.Offset)
+							end
+
+							if created then
+								table.insert(registry.sidebarItems, {
+									container = desc,
+									icon = created,
+									textHint = hint,
+									matcher = activeMatcher,
+								})
+							end
 						end
 					end
 				end
@@ -1231,6 +1301,11 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 		for _, d in ipairs(registry.dividers) do
 			d.BackgroundColor3 = pal.Line
 		end
+		for _, sf in ipairs(registry.scrollFrames) do
+			if sf and sf.Parent then
+				sf.ScrollBarImageColor3 = pal.Line
+			end
+		end
 		for _, tIcon in ipairs(registry.themedIcons) do
 			if tIcon and tIcon.Parent then
 				tIcon.ImageColor3 = pal.Accent
@@ -1318,6 +1393,7 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 		createStatsRow = createStatsRow,
 		createPaletteGrid = createPaletteGrid,
 		bindSidebarIcons = bindSidebarIcons,
+		polishScrollFrame = polishScrollFrame,
 		applyTheme = applyTheme,
 	}
 end

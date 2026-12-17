@@ -60,6 +60,14 @@ local CATALOG: { [string]: IconSpec } = {
 		id = "rbxassetid://114567720540659",
 		size = UDim2.fromOffset(14, 14),
 	},
+	circle_dot = {
+		id = "rbxassetid://122878673716704",
+		size = UDim2.fromOffset(14, 14),
+	},
+	settings = {
+		id = "rbxassetid://106205298246017",
+		size = UDim2.fromOffset(14, 14),
+	},
 	custom48 = {
 		id = "rbxassetid://71457658246709",
 		size = UDim2.fromOffset(48, 48),
@@ -75,6 +83,9 @@ local ALIASES: { [string]: string } = {
 	["he thong"] = "sliders",
 	["hệ thống"] = "sliders",
 	["system"] = "sliders",
+	["cau hinh"] = "sliders",
+	["cấu hình"] = "sliders",
+	["config"] = "sliders",
 
 	["ui_color"] = "ui_color",
 	["giao dien mau"] = "ui_color",
@@ -89,12 +100,24 @@ local ALIASES: { [string]: string } = {
 	["game"] = "hub_game",
 	["hub"] = "hub_game",
 	["hud"] = "hub_game",
+	["su kien"] = "hub_game",
+	["sự kiện"] = "hub_game",
+	["event"] = "hub_game",
+	["events"] = "hub_game",
+	["trom"] = "hub_game",
+	["trộm"] = "hub_game",
+	["steal"] = "hub_game",
+	["server"] = "hub_game",
+	["webhook"] = "hub_game",
 
 	["default_icon"] = "default_icon",
 	["mac dinh"] = "default_icon",
 	["mặc định"] = "default_icon",
 	["default"] = "default_icon",
 	["reset"] = "default_icon",
+	["toi uu"] = "default_icon",
+	["tối ưu"] = "default_icon",
+	["optimize"] = "default_icon",
 
 	["quick_bar"] = "quick_bar",
 	["quick bar"] = "quick_bar",
@@ -109,6 +132,8 @@ local ALIASES: { [string]: string } = {
 	[">"] = "chevron_right",
 
 	["home"] = "home",
+	["nha"] = "home",
+	["nhà"] = "home",
 	["trang chu"] = "home",
 	["trang chủ"] = "home",
 	["main"] = "home",
@@ -124,6 +149,19 @@ local ALIASES: { [string]: string } = {
 	["nguoi choi"] = "players",
 	["người chơi"] = "players",
 	["nguoi_choi"] = "players",
+
+	["circle-dot"] = "circle_dot",
+	["circle_dot"] = "circle_dot",
+	["circledot"] = "circle_dot",
+	["circle"] = "circle_dot",
+	["dot"] = "circle_dot",
+
+	["settings"] = "settings",
+	["setting"] = "settings",
+	["cai dat"] = "settings",
+	["cài đặt"] = "settings",
+	["gear"] = "settings",
+	["cog"] = "settings",
 
 	["custom48"] = "custom48",
 	["custom_48"] = "custom48",
@@ -144,10 +182,16 @@ local function normalizeKey(rawKey: any, titleHint: any?): string
 			end
 
 			local upper = string.upper(s)
+			if string.find(upper, "CIRCLE", 1, true) or string.find(upper, "DOT", 1, true) then
+				return "circle_dot"
+			end
+			if string.find(upper, "SETTING", 1, true) or string.find(upper, "GEAR", 1, true) or string.find(upper, "COG", 1, true) or string.find(upper, "T", 1, true) then
+				return "settings"
+			end
 			if string.find(upper, "CHEVRON", 1, true) or s == "v" or s == ">" then
 				return "chevron_right"
 			end
-			if string.find(upper, "HOME", 1, true) or string.find(upper, "TRANG CH", 1, true) then
+			if string.find(upper, "HOME", 1, true) or string.find(upper, "NH", 1, true) or string.find(upper, "TRANG CH", 1, true) then
 				return "home"
 			end
 			if string.find(upper, "FARM", 1, true) then
@@ -159,13 +203,20 @@ local function normalizeKey(rawKey: any, titleHint: any?): string
 			if string.find(upper, "GIAO DI", 1, true) and string.find(upper, "M", 1, true) then
 				return "ui_color"
 			end
-			if string.find(upper, "GIAO DI", 1, true) or string.find(upper, "TH", 1, true) then
+			if string.find(upper, "GIAO DI", 1, true) or string.find(upper, "TH", 1, true) or string.find(upper, "C", 1, true) then
 				return "sliders"
 			end
-			if string.find(upper, "HUD", 1, true) or string.find(upper, "HUB", 1, true) or string.find(upper, "GAME", 1, true) then
+			if string.find(upper, "HUD", 1, true)
+				or string.find(upper, "HUB", 1, true)
+				or string.find(upper, "GAME", 1, true)
+				or string.find(upper, "KI", 1, true)
+				or string.find(upper, "TR", 1, true)
+				or string.find(upper, "SERVER", 1, true)
+				or string.find(upper, "WEBHOOK", 1, true)
+			then
 				return "hub_game"
 			end
-			if string.find(upper, "M", 1, true) and string.find(upper, "NH", 1, true) then
+			if string.find(upper, "M", 1, true) or string.find(upper, "T", 1, true) then
 				return "default_icon"
 			end
 			if string.find(upper, "QUICK", 1, true) or string.find(upper, "BAR", 1, true) then

@@ -1,485 +1,323 @@
--- DivineHub/ui/Sidebar.luau
+-- DivineHub/tabs/customers/PlayerTab.luau
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local VirtualUser = game:GetService("VirtualUser")
 
-local Sidebar = {}
+local PlayerTab = {}
 
-local FALLBACK_IDS = {
-	home = "rbxassetid://109841253338329",
-	egg = "rbxassetid://72669221096319",
-	farm = "rbxassetid://100976494216154",
-	event = "rbxassetid://72669221096319",
-	player = "rbxassetid://114567720540659",
-	players = "rbxassetid://114567720540659",
-	settings = "rbxassetid://106205298246017",
-	system = "rbxassetid://106205298246017",
-	sliders = "rbxassetid://75780544616650",
-	ui_color = "rbxassetid://127369887384101",
-	default_icon = "rbxassetid://112330254035751",
-	quick_bar = "rbxassetid://109718589733073",
-	chevron_right = "rbxassetid://101007429951147",
-}
-
-local KEY_ALIASES = {
-	["home"] = "home",
-	["nha"] = "home",
-	["nhà"] = "home",
-	["egg"] = "egg",
-	["trom"] = "egg",
-	["trộm"] = "egg",
-	["farm"] = "farm",
-	["event"] = "event",
-	["events"] = "event",
-	["su kien"] = "event",
-	["sự kiện"] = "event",
-	["player"] = "players",
-	["players"] = "players",
-	["nguoi choi"] = "players",
-	["người chơi"] = "players",
-	["settings"] = "settings",
-	["setting"] = "settings",
-	["system"] = "settings",
-	["he thong"] = "settings",
-	["hệ thống"] = "settings",
-	["sliders"] = "sliders",
-	["giao dien"] = "sliders",
-	["giao diện"] = "sliders",
-}
-
-local function resolveSidebarIconKey(rawKey: any, titleHint: any?): string
-	for _, candidate in ipairs({ rawKey, titleHint }) do
-		if candidate ~= nil then
-			local s = string.lower(string.gsub(tostring(candidate), "^%s*(.-)%s*$", "%1"))
-			if KEY_ALIASES[s] then
-				return KEY_ALIASES[s]
-			end
-			if FALLBACK_IDS[s] then
-				return s
-			end
-
-			local upper = string.upper(s)
-			if string.find(upper, "HOME", 1, true) or string.find(upper, "NH", 1, true) then
-				return "home"
-			end
-			if string.find(upper, "FARM", 1, true) then
-				return "farm"
-			end
-			if (string.find(upper, "NG", 1, true) and string.find(upper, "CH", 1, true)) or string.find(upper, "PLAYER", 1, true) then
-				return "players"
-			end
-			if string.find(upper, "KI", 1, true) or string.find(upper, "EVENT", 1, true) then
-				return "event"
-			end
-			if string.find(upper, "TR", 1, true) or string.find(upper, "EGG", 1, true) then
-				return "egg"
-			end
-			if string.find(upper, "TH", 1, true) or string.find(upper, "SYSTEM", 1, true) or string.find(upper, "SETTING", 1, true) then
-				return "settings"
-			end
-			if string.find(upper, "GIAO DI", 1, true) then
-				return "sliders"
-			end
-		end
+local function toNum(val: any, fallback: number): number
+	if type(val) == "number" then
+		return val
 	end
-	return "sliders"
+	local n = tonumber(val)
+	return (type(n) == "number" and n == n) and n or fallback
 end
 
-local function resolveIconsModule(iconsMod: any)
-	if type(iconsMod) == "table" and type(iconsMod.create) == "function" then
-		return iconsMod
+local function formatCommaInt(n: number): string
+	local rounded = math.floor(n + 0.5)
+	local sign = rounded < 0 and "-" or ""
+	local s = tostring(math.abs(rounded))
+	local rev = string.reverse(s)
+	local grouped = string.gsub(rev, "(%d%d%d)", "%1,")
+	grouped = string.reverse(grouped)
+	if string.sub(grouped, 1, 1) == "," then
+		grouped = string.sub(grouped, 2)
 	end
+	return sign .. grouped
+end
 
-	local okEnv, env = pcall(getgenv)
-	if okEnv and type(env) == "table" then
-		local sharedHub = env.DivineHub or env.DivineHubShared
-		if type(sharedHub) == "table" then
-			if type(sharedHub.Icons) == "table" and type(sharedHub.Icons.create) == "function" then
-				return sharedHub.Icons
-			end
-			if type(sharedHub.assets) == "table"
-				and type(sharedHub.assets.Icons) == "table"
-				and type(sharedHub.assets.Icons.create) == "function"
-			then
-				return sharedHub.assets.Icons
-			end
-		end
+local function resolveRowsModule(ctx)
+	if type(ctx) == "table" and type(ctx.rows) == "table" then
+		return ctx.rows
 	end
-
-	local okScript, cur = pcall(function()
-		return script and script.Parent or nil
-	end)
-	if not okScript or typeof(cur) ~= "Instance" then
-		return nil
-	end
-
-	for _ = 1, 6 do
-		if typeof(cur) ~= "Instance" then
-			break
-		end
-		local assetsFolder = cur:FindFirstChild("assets")
-		local candidate = assetsFolder and assetsFolder:FindFirstChild("Icons")
-		if candidate and candidate:IsA("ModuleScript") then
-			local ok, mod = pcall(require, candidate)
-			if ok and type(mod) == "table" and type(mod.create) == "function" then
-				return mod
+	if type(ctx) == "table" and type(ctx.loadModule) == "function" then
+		for _, candidatePath in ipairs({ "tabs/system/Rows.luau", "ui/Rows.luau" }) do
+			local ok, mod = pcall(ctx.loadModule, candidatePath)
+			if ok and type(mod) == "table" and type(mod.new) == "function" then
+				return mod.new(ctx.theme, ctx.state, ctx.applyAllStyles, ctx.icons)
 			end
 		end
-		local okParent, nextParent = pcall(function()
-			return cur.Parent
-		end)
-		if not okParent or typeof(nextParent) ~= "Instance" then
-			break
-		end
-		cur = nextParent
 	end
-
 	return nil
 end
 
-function Sidebar.new(navScroll, contentScroll, iconsMod)
-	local activeIcons = resolveIconsModule(iconsMod)
+local function createCommaSliderRow(
+	parent: Instance,
+	rowsMod,
+	labelText: string,
+	minVal: number,
+	maxVal: number,
+	initialVal: number,
+	order: number,
+	onChanged: (number) -> (),
+	showDivider: boolean?
+)
+	local row, syncSlider = rowsMod.createSliderRow(
+		parent,
+		labelText,
+		minVal,
+		maxVal,
+		initialVal,
+		"",
+		order,
+		function(v)
+			onChanged(v)
+		end,
+		showDivider
+	)
 
-	local self = {
-		activeRoute = "Server",
-		routePages = {},
-		navButtons = {},
-		subTabRows = {},
-		expandedGroups = {},
-		zigZagNodes = {},
-		lastLineCol = nil,
-		drawToken = 0,
-	}
-
-	local parentContainer = navScroll.Parent or navScroll
-	local overlay = Instance.new("Frame")
-	overlay.Name = "ZigZagOverlay"
-	overlay.Size = navScroll.Size
-	overlay.Position = navScroll.Position
-	overlay.BackgroundTransparency = 1
-	overlay.BorderSizePixel = 0
-	overlay.ClipsDescendants = false
-	overlay.ZIndex = navScroll.ZIndex + 3
-	overlay.Parent = parentContainer
-
-	local function syncOverlayBounds()
-		overlay.Size = navScroll.Size
-		overlay.Position = navScroll.Position
-	end
-
-	local function clearOverlay()
-		for _, child in ipairs(overlay:GetChildren()) do
-			child:Destroy()
-		end
-	end
-
-	local function mountNavIcon(parent: Instance, iconKey: any, titleText: string, zIndex: number): ImageLabel
-		local resolvedKey = resolveSidebarIconKey(iconKey, titleText)
-		local img: ImageLabel? = nil
-
-		if activeIcons then
-			img = activeIcons.create(parent, resolvedKey, {
-				name = "NavIcon_" .. resolvedKey,
-				size = UDim2.fromOffset(15, 15),
-				pos = UDim2.fromScale(0.5, 0.5),
-				anchor = Vector2.new(0.5, 0.5),
-				zIndex = zIndex,
-			}, titleText)
-		end
-
-		if not img then
-			local created = Instance.new("ImageLabel")
-			created.Name = "NavIcon_" .. resolvedKey
-			created.AnchorPoint = Vector2.new(0.5, 0.5)
-			created.Position = UDim2.fromScale(0.5, 0.5)
-			created.Size = UDim2.fromOffset(15, 15)
-			created.BackgroundTransparency = 1
-			created.BorderSizePixel = 0
-			created.Image = FALLBACK_IDS[resolvedKey] or FALLBACK_IDS.sliders
-			created.ScaleType = Enum.ScaleType.Fit
-			created.ZIndex = zIndex
-			created.Parent = parent
-			img = created
-		end
-
-		return img
-	end
-
-	function self.connectZigZagLines(lineCol: Color3)
-		self.lastLineCol = lineCol
-		self.drawToken += 1
-		local token = self.drawToken
-		syncOverlayBounds()
-		clearOverlay()
-
-		task.spawn(function()
-			RunService.Heartbeat:Wait()
-			if token ~= self.drawToken then
-				return
-			end
-			syncOverlayBounds()
-			clearOverlay()
-
-			local visibleItems = {}
-			for _, entry in ipairs(self.subTabRows) do
-				local row = entry.row
-				local nav = self.navButtons[entry.routeId]
-				if row and row.Visible and nav and nav.ringOuter and nav.ringOuter.Visible then
-					table.insert(visibleItems, {
-						row = row,
-						node = nav.ringOuter,
-						order = row.LayoutOrder,
-					})
+	for _, child in ipairs(row:GetChildren()) do
+		if child:IsA("TextBox") then
+			child.Text = formatCommaInt(initialVal)
+			child.FocusLost:Connect(function()
+				local raw = string.gsub(child.Text, ",", "")
+				local parsed = tonumber(raw)
+				if type(parsed) == "number" and parsed == parsed then
+					local clamped = math.clamp(parsed, minVal, maxVal)
+					if type(syncSlider) == "function" then
+						syncSlider(clamped)
+					end
+					child.Text = formatCommaInt(clamped)
+					onChanged(clamped)
+				else
+					child.Text = formatCommaInt(initialVal)
 				end
-			end
-
-			table.sort(visibleItems, function(a, b)
-				return a.order < b.order
 			end)
+		end
+	end
 
-			if #visibleItems < 2 then
-				return
+	return row
+end
+
+local function startRuntimeControllers(state)
+	local localPlayer = Players.LocalPlayer
+	local connections: { RBXScriptConnection } = {}
+	local promptOriginals: { [ProximityPrompt]: number } = {}
+	local defaultWalkSpeed = 16
+	local lastJumpTick = 0
+
+	local function getHumanoid(): Humanoid?
+		local char = localPlayer and localPlayer.Character
+		if not char then
+			return nil
+		end
+		return char:FindFirstChildOfClass("Humanoid")
+	end
+
+	local function applySpeedNow()
+		local hum = getHumanoid()
+		if not hum then
+			return
+		end
+		if state.speedBoostEnabled == true then
+			local targetSpeed = math.max(0, toNum(state.walkSpeedValue, 1000))
+			if hum.WalkSpeed ~= targetSpeed then
+				hum.WalkSpeed = targetSpeed
 			end
+		elseif hum.WalkSpeed ~= defaultWalkSpeed then
+			hum.WalkSpeed = defaultWalkSpeed
+		end
+	end
 
-			local ovAbs = overlay.AbsolutePosition
-			local points = {}
-			for _, item in ipairs(visibleItems) do
-				local n = item.node
-				local cx = (n.AbsolutePosition.X - ovAbs.X) + (n.AbsoluteSize.X * 0.5)
-				local cy = (n.AbsolutePosition.Y - ovAbs.Y) + (n.AbsoluteSize.Y * 0.5)
-				table.insert(points, { x = cx, y = cy })
+	local function applyPromptDuration(prompt: ProximityPrompt, instant: boolean)
+		if typeof(prompt) ~= "Instance" or not prompt:IsA("ProximityPrompt") then
+			return
+		end
+		if instant then
+			if promptOriginals[prompt] == nil then
+				promptOriginals[prompt] = prompt.HoldDuration
 			end
+			prompt.HoldDuration = 0
+		elseif promptOriginals[prompt] ~= nil then
+			prompt.HoldDuration = promptOriginals[prompt]
+			promptOriginals[prompt] = nil
+		end
+	end
 
-			local circleRadius = 7
-			local edgeGap = 2
+	local function syncAllPrompts(instant: boolean)
+		for _, desc in ipairs(workspace:GetDescendants()) do
+			if desc:IsA("ProximityPrompt") then
+				applyPromptDuration(desc, instant)
+			end
+		end
+	end
 
-			for i = 1, #points - 1 do
-				local ax, ay = points[i].x, points[i].y
-				local bx, by = points[i + 1].x, points[i + 1].y
+	table.insert(connections, RunService.Heartbeat:Connect(function()
+		if state.speedBoostEnabled == true then
+			applySpeedNow()
+		end
+	end))
 
-				local dx = bx - ax
-				local dy = by - ay
-				local dist = math.sqrt(dx * dx + dy * dy)
-				local trim = circleRadius + edgeGap
-				local segLen = dist - (trim * 2)
-
-				if segLen > 2 then
-					local deg = math.deg(math.atan2(dy, dx))
-
-					local seg = Instance.new("Frame")
-					seg.Name = "Seg_" .. tostring(i)
-					seg.Size = UDim2.fromOffset(segLen, 1.5)
-					seg.Position = UDim2.fromOffset((ax + bx) * 0.5, (ay + by) * 0.5)
-					seg.AnchorPoint = Vector2.new(0.5, 0.5)
-					seg.Rotation = deg
-					seg.BackgroundColor3 = lineCol
-					seg.BackgroundTransparency = 0.2
-					seg.BorderSizePixel = 0
-					seg.ZIndex = overlay.ZIndex + 1
-					seg.Parent = overlay
+	table.insert(connections, localPlayer.CharacterAdded:Connect(function(char)
+		task.defer(function()
+			local hum = char:FindFirstChildOfClass("Humanoid")
+			if hum then
+				defaultWalkSpeed = hum.WalkSpeed
+				if state.speedBoostEnabled == true then
+					hum.WalkSpeed = math.max(0, toNum(state.walkSpeedValue, 1000))
 				end
 			end
 		end)
-	end
+	end))
 
-	navScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		if self.lastLineCol then
-			self.connectZigZagLines(self.lastLineCol)
+	table.insert(connections, UserInputService.JumpRequest:Connect(function()
+		if state.infJumpEnabled ~= true then
+			return
 		end
-	end)
+		local now = os.clock()
+		if now - lastJumpTick < 0.12 then
+			return
+		end
+		lastJumpTick = now
+		local hum = getHumanoid()
+		if hum and hum.Health > 0 then
+			hum:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end))
 
-	function self.createRoutePage(routeId: string)
-		local holder = Instance.new("Frame")
-		holder.Name = routeId .. "Page"
-		holder.Size = UDim2.new(1, 0, 0, 0)
-		holder.AutomaticSize = Enum.AutomaticSize.Y
-		holder.BackgroundTransparency = 1
-		holder.Visible = false
-		holder.Parent = contentScroll
+	table.insert(connections, ProximityPromptService.PromptShown:Connect(function(prompt)
+		if state.instantPromptEnabled == true then
+			applyPromptDuration(prompt, true)
+		end
+	end))
 
-		local l = Instance.new("UIListLayout")
-		l.Padding = UDim.new(0, 14)
-		l.SortOrder = Enum.SortOrder.LayoutOrder
-		l.Parent = holder
+	table.insert(connections, workspace.DescendantAdded:Connect(function(inst)
+		if state.instantPromptEnabled == true and inst:IsA("ProximityPrompt") then
+			applyPromptDuration(inst, true)
+		end
+	end))
 
-		self.routePages[routeId] = holder
-		return holder
-	end
-
-	function self.createMainNavItem(routeId: string, titleText: string, iconKey: string, order: number, hasChildren: any)
-		local showArrow = (hasChildren == true or hasChildren == "v" or hasChildren == "▾")
-
-		local btn = Instance.new("TextButton")
-		btn.LayoutOrder = order
-		btn.Size = UDim2.new(1, -16, 0, 34)
-		btn.Position = UDim2.fromOffset(8, 0)
-		btn.Text = ""
-		btn.BackgroundTransparency = 1
-		btn.BorderSizePixel = 0
-		btn.AutoButtonColor = false
-		btn.ZIndex = 3
-		btn.Parent = navScroll
-		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
-
-		local bar = Instance.new("Frame")
-		bar.Size = UDim2.fromOffset(3, 16)
-		bar.Position = UDim2.new(0, 6, 0.5, -8)
-		bar.BorderSizePixel = 0
-		bar.Visible = false
-		bar.ZIndex = 4
-		bar.Parent = btn
-		Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
-
-		local iconHolder = Instance.new("Frame")
-		iconHolder.Name = "NavIconHolder"
-		iconHolder.Size = UDim2.fromOffset(18, 18)
-		iconHolder.Position = UDim2.new(0, 14, 0.5, -9)
-		iconHolder.BackgroundTransparency = 1
-		iconHolder.ZIndex = 4
-		iconHolder.Parent = btn
-
-		local iconImg = mountNavIcon(iconHolder, iconKey, titleText, 4)
-
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(1, -56, 1, 0)
-		lbl.Position = UDim2.fromOffset(38, 0)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.GothamMedium
-		lbl.TextSize = 12.5
-		lbl.TextXAlignment = Enum.TextXAlignment.Left
-		lbl.Text = titleText
-		lbl.ZIndex = 4
-		lbl.Parent = btn
-
-		local arrow = Instance.new("TextLabel")
-		arrow.Size = UDim2.fromOffset(14, 14)
-		arrow.Position = UDim2.new(1, -20, 0.5, -7)
-		arrow.BackgroundTransparency = 1
-		arrow.Font = Enum.Font.GothamBold
-		arrow.TextSize = 10
-		arrow.Text = showArrow and "v" or ""
-		arrow.ZIndex = 4
-		arrow.Parent = btn
-
-		self.navButtons[routeId] = {
-			button = btn,
-			bar = bar,
-			icon = iconImg,
-			label = lbl,
-			arrow = arrow,
-			title = string.upper(titleText),
-			setIconColor = function(col: Color3)
-				if iconImg and iconImg.Parent then
-					iconImg.ImageColor3 = col
-				end
-			end,
-		}
-
-		return btn
-	end
-
-	function self.createSubNavItem(routeId: string, labelText: string, parentGroup: string, order: number, xOffset: number, _extraOffset: number?)
-		local isExpanded = (self.expandedGroups[parentGroup] ~= false)
-
-		local row = Instance.new("Frame")
-		row.LayoutOrder = order
-		row.Size = UDim2.new(1, 0, 0, 28)
-		row.BackgroundTransparency = 1
-		row.Visible = isExpanded
-		row.ZIndex = 3
-		row.Parent = navScroll
-
-		local hitBtn = Instance.new("TextButton")
-		hitBtn.Size = UDim2.fromScale(1, 1)
-		hitBtn.BackgroundTransparency = 1
-		hitBtn.Text = ""
-		hitBtn.ZIndex = 6
-		hitBtn.Parent = row
-
-		local ringOuter = Instance.new("Frame")
-		ringOuter.Size = UDim2.fromOffset(12, 12)
-		ringOuter.Position = UDim2.new(0, xOffset, 0.5, -6)
-		ringOuter.BorderSizePixel = 0
-		ringOuter.ZIndex = 4
-		ringOuter.Parent = row
-		Instance.new("UICorner", ringOuter).CornerRadius = UDim.new(1, 0)
-
-		local ringStroke = Instance.new("UIStroke")
-		ringStroke.Thickness = 1.4
-		ringStroke.Parent = ringOuter
-
-		local centerDot = Instance.new("Frame")
-		centerDot.Size = UDim2.fromOffset(4, 4)
-		centerDot.Position = UDim2.fromScale(0.5, 0.5)
-		centerDot.AnchorPoint = Vector2.new(0.5, 0.5)
-		centerDot.BorderSizePixel = 0
-		centerDot.ZIndex = 5
-		centerDot.Parent = ringOuter
-		Instance.new("UICorner", centerDot).CornerRadius = UDim.new(1, 0)
-
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(1, -(xOffset + 22), 1, 0)
-		lbl.Position = UDim2.fromOffset(xOffset + 20, 0)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.Gotham
-		lbl.TextSize = 12
-		lbl.TextXAlignment = Enum.TextXAlignment.Left
-		lbl.Text = labelText
-		lbl.ZIndex = 4
-		lbl.Parent = row
-
-		self.navButtons[routeId] = {
-			button = hitBtn,
-			ringOuter = ringOuter,
-			ringStroke = ringStroke,
-			centerDot = centerDot,
-			label = lbl,
-			isSub = true,
-			parentGroup = parentGroup,
-			title = string.upper(labelText),
-		}
-		table.insert(self.zigZagNodes, ringOuter)
-		table.insert(self.subTabRows, { row = row, parentGroup = parentGroup, routeId = routeId })
-
-		return hitBtn
-	end
-
-	function self.setGroupExpanded(parentGroup: string, isExpanded: boolean)
-		local expandedBool = (isExpanded == true)
-		self.expandedGroups[parentGroup] = expandedBool
-
-		for _, entry in ipairs(self.subTabRows) do
-			if entry.parentGroup == parentGroup and entry.row then
-				entry.row.Visible = expandedBool
+	if localPlayer and typeof(localPlayer.Idled) == "RBXScriptSignal" then
+		table.insert(connections, localPlayer.Idled:Connect(function()
+			if state.antiAfkEnabled ~= true then
+				return
 			end
-		end
-
-		local parentNav = self.navButtons[parentGroup]
-		if parentNav and parentNav.arrow and parentNav.arrow.Text ~= "" then
-			parentNav.arrow.Text = expandedBool and "v" or ">"
-		end
-
-		if self.lastLineCol then
-			self.connectZigZagLines(self.lastLineCol)
-		end
+			pcall(function()
+				VirtualUser:CaptureController()
+				VirtualUser:ClickButton2(Vector2.new())
+			end)
+		end))
 	end
 
-	function self.collapseOtherGroups(keepGroup: string?)
-		local seenGroups = {}
-		for _, entry in ipairs(self.subTabRows) do
-			local g = entry.parentGroup
-			if g and g ~= keepGroup and not seenGroups[g] then
-				seenGroups[g] = true
-				self.setGroupExpanded(g, false)
+	applySpeedNow()
+	if state.instantPromptEnabled == true then
+		syncAllPrompts(true)
+	end
+
+	return {
+		applySpeedNow = applySpeedNow,
+		syncAllPrompts = syncAllPrompts,
+		destroy = function()
+			for _, conn in ipairs(connections) do
+				pcall(function()
+					conn:Disconnect()
+				end)
 			end
-		end
-	end
-
-	function self.toggleGroup(parentGroup: string)
-		local cur = (self.expandedGroups[parentGroup] ~= false)
-		self.setGroupExpanded(parentGroup, not cur)
-		return not cur
-	end
-
-	return self
+			table.clear(connections)
+			syncAllPrompts(false)
+			table.clear(promptOriginals)
+		end,
+	}
 end
 
-return Sidebar
+function PlayerTab.build(parentPage: Instance, ctx)
+	local state = (type(ctx) == "table" and type(ctx.state) == "table") and ctx.state or {}
+	local rowsMod = resolveRowsModule(ctx)
+
+	if state.speedBoostEnabled == nil then
+		state.speedBoostEnabled = false
+	end
+	if state.walkSpeedValue == nil then
+		state.walkSpeedValue = 1000
+	end
+	if state.infJumpEnabled == nil then
+		state.infJumpEnabled = false
+	end
+	if state.instantPromptEnabled == nil then
+		state.instantPromptEnabled = true
+	end
+	if state.antiAfkEnabled == nil then
+		state.antiAfkEnabled = true
+	end
+
+	local runtime = startRuntimeControllers(state)
+
+	local rootHolder = Instance.new("Frame")
+	rootHolder.Name = "PlayerTabRoot"
+	rootHolder.LayoutOrder = 1
+	rootHolder.Size = UDim2.new(1, 0, 0, 0)
+	rootHolder.AutomaticSize = Enum.AutomaticSize.Y
+	rootHolder.BackgroundTransparency = 1
+	rootHolder.Parent = parentPage
+
+	local rootLayout = Instance.new("UIListLayout")
+	rootLayout.Padding = UDim.new(0, 10)
+	rootLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	rootLayout.Parent = rootHolder
+
+	local moveSec = Instance.new("Frame")
+	moveSec.Name = "Section_PlayerMove"
+	moveSec.LayoutOrder = 1
+	moveSec.Size = UDim2.new(1, 0, 0, 0)
+	moveSec.AutomaticSize = Enum.AutomaticSize.Y
+	moveSec.BackgroundTransparency = 1
+	moveSec.Parent = rootHolder
+
+	local moveLayout = Instance.new("UIListLayout")
+	moveLayout.Padding = UDim.new(0, 6)
+	moveLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	moveLayout.Parent = moveSec
+
+	if type(rowsMod) == "table" then
+		rowsMod.createGroupHeader(moveSec, "02", "DI CHUYỂN", 1)
+
+		local _, moveBody = rowsMod.createCollapsibleGroup(moveSec, "DI CHUYỂN", "⇄", 2, true)
+
+		rowsMod.createToggleRow(moveBody, "Tăng tốc", state.speedBoostEnabled == true, 1, function(v)
+			state.speedBoostEnabled = (v == true)
+			runtime.applySpeedNow()
+		end, true)
+
+		createCommaSliderRow(moveBody, rowsMod, "Tăng tốc", 16, 1000, toNum(state.walkSpeedValue, 1000), 2, function(v)
+			state.walkSpeedValue = v
+			runtime.applySpeedNow()
+		end, true)
+
+		rowsMod.createToggleRow(moveBody, "Nhảy vô hạn", state.infJumpEnabled == true, 3, function(v)
+			state.infJumpEnabled = (v == true)
+		end, false)
+
+		local _, protectBody = rowsMod.createCollapsibleGroup(moveSec, "BẢO VỆ", "🛡", 3, true)
+
+		rowsMod.createToggleRow(protectBody, "Prompt tức thì", state.instantPromptEnabled == true, 1, function(v)
+			local enabled = (v == true)
+			state.instantPromptEnabled = enabled
+			runtime.syncAllPrompts(enabled)
+		end, true)
+
+		rowsMod.createToggleRow(protectBody, "Anti AFK", state.antiAfkEnabled == true, 2, function(v)
+			state.antiAfkEnabled = (v == true)
+		end, false)
+
+		if type(rowsMod.applyTheme) == "function" then
+			rowsMod.applyTheme()
+		end
+	elseif type(ctx) == "table" and type(ctx.components) == "table" then
+		ctx.components.createSectionHeader(moveSec, "02", "DI CHUYỂN", 1)
+		ctx.components.createSubGroupCard(moveSec, "DI CHUYỂN", 2, "Player")
+		ctx.components.createSubGroupCard(moveSec, "BẢO VỆ", 3, "Player")
+	end
+
+	return {
+		section = rootHolder,
+		sections = {
+			PlayerMove = moveSec,
+		},
+		applyTheme = (type(rowsMod) == "table" and rowsMod.applyTheme) or nil,
+		destroy = runtime.destroy,
+	}
+end
+
+return PlayerTab

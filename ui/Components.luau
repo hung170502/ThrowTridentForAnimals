@@ -51,90 +51,107 @@ function Components.new(getActivePalette)
         return nil
     end
 
-    local baseZ = (parent:IsA("GuiObject") and parent.ZIndex or 1) + 10
+    local baseZ = (parent:IsA("GuiObject") and parent.ZIndex or 1) + 12
 
     local badge = Instance.new("Frame")
     badge.Name = "SubGroupIcon_" .. tostring(iconKind)
-    badge.Size = UDim2.fromOffset(22, 22)
-    badge.Position = UDim2.fromOffset(0, -1)
-    badge.BackgroundColor3 = Color3.fromRGB(36, 40, 74)
-    badge.BackgroundTransparency = 0.25
+    badge.Size = UDim2.fromOffset(24, 24)
+    badge.Position = UDim2.fromOffset(-2, -2)
+    badge.BackgroundColor3 = Color3.fromRGB(45, 48, 86)
+    badge.BackgroundTransparency = 0.2
     badge.BorderSizePixel = 0
     badge.ZIndex = baseZ
     badge.Parent = parent
-    Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 6)
+    Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 7)
 
     local badgeStroke = Instance.new("UIStroke")
     badgeStroke.Thickness = 1
-    badgeStroke.Color = Color3.fromRGB(92, 102, 168)
-    badgeStroke.Transparency = 0.35
+    badgeStroke.Color = Color3.fromRGB(105, 114, 178)
+    badgeStroke.Transparency = 0.45
     badgeStroke.Parent = badge
 
-    local inner = Instance.new("Frame")
-    inner.Name = "IconCanvas"
-    inner.Size = UDim2.fromOffset(16, 16)
-    inner.Position = UDim2.fromOffset(3, 3)
-    inner.BackgroundTransparency = 1
-    inner.BorderSizePixel = 0
-    inner.ZIndex = baseZ + 1
-    inner.Parent = badge
+    local iconBox = Instance.new("Frame")
+    iconBox.Name = "IconGlyphBox"
+    iconBox.Size = UDim2.fromOffset(16, 16)
+    iconBox.Position = UDim2.fromOffset(4, 4)
+    iconBox.BackgroundTransparency = 1
+    iconBox.BorderSizePixel = 0
+    iconBox.ZIndex = baseZ + 1
+    iconBox.Parent = badge
+
+    local ink = Color3.fromRGB(178, 186, 238)
+    local inkBright = Color3.fromRGB(210, 217, 255)
 
     if iconKind == "sliders" then
-        -- 3 thanh dọc mảnh + 3 nấc ngang rõ nét trên nền tối
-        local cols = {
-            { x = 3, y = 10 },
+        -- 3 trục dọc mảnh + 3 núm tròn nhỏ lệch tầng như ảnh GIAO DIỆN
+        local specs = {
+            { x = 3, y = 11 },
             { x = 8, y = 5 },
-            { x = 13, y = 11 },
+            { x = 13, y = 9 },
         }
-        for _, c in ipairs(cols) do
-            local stem = Instance.new("Frame")
-            stem.Size = UDim2.fromOffset(1, 14)
-            stem.Position = UDim2.fromOffset(c.x, 1)
-            stem.BackgroundColor3 = Color3.fromRGB(165, 175, 230)
-            stem.BorderSizePixel = 0
-            stem.ZIndex = baseZ + 1
-            stem.Parent = inner
+        for _, s in ipairs(specs) do
+            local axis = Instance.new("Frame")
+            axis.Size = UDim2.fromOffset(1.5, 14)
+            axis.Position = UDim2.fromOffset(s.x, 1)
+            axis.BackgroundColor3 = ink
+            axis.BackgroundTransparency = 0.15
+            axis.BorderSizePixel = 0
+            axis.ZIndex = baseZ + 1
+            axis.Parent = iconBox
+            Instance.new("UICorner", axis).CornerRadius = UDim.new(1, 0)
 
-            local notch = Instance.new("Frame")
-            notch.Size = UDim2.fromOffset(5, 2)
-            notch.Position = UDim2.fromOffset(c.x - 2, c.y)
-            notch.BackgroundColor3 = Color3.fromRGB(225, 232, 255)
-            notch.BorderSizePixel = 0
-            notch.ZIndex = baseZ + 2
-            notch.Parent = inner
-            Instance.new("UICorner", notch).CornerRadius = UDim.new(1, 0)
-        end
-    elseif iconKind == "palette" then
-        -- Vòng bảng màu họa sĩ + 3 chấm màu sáng rõ
-        local wheel = Instance.new("Frame")
-        wheel.Size = UDim2.fromOffset(14, 14)
-        wheel.Position = UDim2.fromOffset(1, 1)
-        wheel.BackgroundColor3 = Color3.fromRGB(52, 58, 104)
-        wheel.BackgroundTransparency = 0.35
-        wheel.BorderSizePixel = 0
-        wheel.ZIndex = baseZ + 1
-        wheel.Parent = inner
-        Instance.new("UICorner", wheel).CornerRadius = UDim.new(1, 0)
-
-        local wheelStroke = Instance.new("UIStroke")
-        wheelStroke.Thickness = 1.4
-        wheelStroke.Color = Color3.fromRGB(185, 195, 245)
-        wheelStroke.Parent = wheel
-
-        local pts = {
-            { 3, 4, Color3.fromRGB(235, 240, 255) },
-            { 8, 3, Color3.fromRGB(190, 202, 255) },
-            { 9, 8, Color3.fromRGB(155, 170, 240) },
-        }
-        for _, p in ipairs(pts) do
             local dot = Instance.new("Frame")
-            dot.Size = UDim2.fromOffset(3, 3)
-            dot.Position = UDim2.fromOffset(p[1], p[2])
-            dot.BackgroundColor3 = p[3]
+            dot.Size = UDim2.fromOffset(5, 5)
+            dot.Position = UDim2.fromOffset(s.x - 1.75, s.y)
+            dot.BackgroundColor3 = inkBright
             dot.BorderSizePixel = 0
             dot.ZIndex = baseZ + 2
-            dot.Parent = wheel
+            dot.Parent = iconBox
             Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+        end
+    elseif iconKind == "palette" then
+        -- Bảng màu bo tròn viền nét mảnh + 3 chấm màu bên trong như ảnh GIAO DIỆN MÀU
+        local plate = Instance.new("Frame")
+        plate.Size = UDim2.fromOffset(14, 14)
+        plate.Position = UDim2.fromOffset(1, 1)
+        plate.BackgroundColor3 = Color3.fromRGB(45, 48, 86)
+        plate.BackgroundTransparency = 0.25
+        plate.BorderSizePixel = 0
+        plate.ZIndex = baseZ + 1
+        plate.Parent = iconBox
+        Instance.new("UICorner", plate).CornerRadius = UDim.new(1, 0)
+
+        local plateStroke = Instance.new("UIStroke")
+        plateStroke.Thickness = 1.5
+        plateStroke.Color = inkBright
+        plateStroke.Transparency = 0.1
+        plateStroke.Parent = plate
+
+        -- Khuyết nhỏ phía dưới bên phải để tạo dáng bảng màu
+        local notchCut = Instance.new("Frame")
+        notchCut.Size = UDim2.fromOffset(5, 5)
+        notchCut.Position = UDim2.fromOffset(9, 9)
+        notchCut.BackgroundColor3 = Color3.fromRGB(45, 48, 86)
+        notchCut.BackgroundTransparency = 0.2
+        notchCut.BorderSizePixel = 0
+        notchCut.ZIndex = baseZ + 2
+        notchCut.Parent = plate
+        Instance.new("UICorner", notchCut).CornerRadius = UDim.new(1, 0)
+
+        local swatches = {
+            { 3.5, 4, inkBright },
+            { 8, 3.5, ink },
+            { 4, 8.5, ink },
+        }
+        for _, sw in ipairs(swatches) do
+            local pip = Instance.new("Frame")
+            pip.Size = UDim2.fromOffset(2.5, 2.5)
+            pip.Position = UDim2.fromOffset(sw[1], sw[2])
+            pip.BackgroundColor3 = sw[3]
+            pip.BorderSizePixel = 0
+            pip.ZIndex = baseZ + 3
+            pip.Parent = plate
+            Instance.new("UICorner", pip).CornerRadius = UDim.new(1, 0)
         end
     end
 

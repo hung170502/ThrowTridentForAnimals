@@ -244,6 +244,7 @@ local ctx = {
 	window = window,
 	applyDimGame = applyDimGame,
 	applyAllStyles = applyAllStyles,
+	loadModule = loadModule,
 }
 
 local function buildInfoPage(page: Instance, idxTag: string, titleText: string, cardTitle: string, routeId: string)

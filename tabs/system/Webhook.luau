@@ -4,8 +4,13 @@ local HttpService = game:GetService("HttpService")
 
 local WebhookMod = {}
 
+local function toNum(val, fallback: number): number
+	return (type(val) == "number") and val or fallback
+end
+
 function WebhookMod.build(parentPage, ctx, rows, orderBase: number)
 	local localPlayer = Players.LocalPlayer
+	local baseOrder = toNum(orderBase, 20)
 	local webhookUrl = ""
 	local pingEveryone = false
 	local pingUserId = ""
@@ -16,7 +21,7 @@ function WebhookMod.build(parentPage, ctx, rows, orderBase: number)
 
 	local section = Instance.new("Frame")
 	section.Name = "Section_Webhook"
-	section.LayoutOrder = orderBase or 20
+	section.LayoutOrder = baseOrder
 	section.Size = UDim2.new(1, 0, 0, 0)
 	section.AutomaticSize = Enum.AutomaticSize.Y
 	section.BackgroundTransparency = 1
@@ -32,19 +37,19 @@ function WebhookMod.build(parentPage, ctx, rows, orderBase: number)
 	local _, dcBody = rows.createCollapsibleGroup(section, "DISCORD WEBHOOK", "◈", 2, true)
 
 	rows.createUnderlineInputRow(dcBody, "Webhook URL", "https://discord.com/api/webhooks/...", "", 1, function(txt)
-		webhookUrl = string.gsub(txt, "^%s*(.-)%s*$", "%1")
+		webhookUrl = string.gsub(tostring(txt or ""), "^%s*(.-)%s*$", "%1")
 	end, true)
 
 	rows.createToggleRow(dcBody, "Ping everyone", pingEveryone, 2, function(v)
-		pingEveryone = v
+		pingEveryone = (v == true)
 	end, true)
 
 	rows.createUnderlineInputRow(dcBody, "ID user để ping", "ID user Discord", "", 3, function(txt)
-		pingUserId = string.gsub(txt, "%s+", "")
+		pingUserId = string.gsub(tostring(txt or ""), "%s+", "")
 	end, true)
 
 	rows.createUnderlineInputRow(dcBody, "ID role để ping", "ID role Discord", "", 4, function(txt)
-		pingRoleId = string.gsub(txt, "%s+", "")
+		pingRoleId = string.gsub(tostring(txt or ""), "%s+", "")
 	end, true)
 
 	local sentLbl, pendingLbl = rows.createStatsRow(dcBody, "ĐÃ GỬI", "--", "ĐANG CHỜ", "--", 5, true)
@@ -113,7 +118,7 @@ function WebhookMod.build(parentPage, ctx, rows, orderBase: number)
 	local _, whatBody = rows.createCollapsibleGroup(section, "GỬI NHỮNG GÌ", "★", 3, true)
 
 	rows.createToggleRow(whatBody, "Gửi trứng đã trộm", sendStolenEgg, 1, function(v)
-		sendStolenEgg = v
+		sendStolenEgg = (v == true)
 	end, false)
 
 	return { section = section }

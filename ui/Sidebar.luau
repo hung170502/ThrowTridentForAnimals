@@ -5,7 +5,7 @@ local Sidebar = {}
 
 function Sidebar.new(navScroll, contentScroll)
 	local self = {
-		activeRoute = "Train",
+		activeRoute = "Server",
 		routePages = {},
 		navButtons = {},
 		subTabRows = {},
@@ -21,8 +21,8 @@ function Sidebar.new(navScroll, contentScroll)
 	overlay.Position = navScroll.Position
 	overlay.BackgroundTransparency = 1
 	overlay.BorderSizePixel = 0
-	overlay.ClipsDescendants = true
-	overlay.ZIndex = navScroll.ZIndex + 2
+	overlay.ClipsDescendants = false
+	overlay.ZIndex = navScroll.ZIndex + 3
 	overlay.Parent = parentContainer
 
 	local function syncOverlayBounds()
@@ -35,6 +35,15 @@ function Sidebar.new(navScroll, contentScroll)
 			child:Destroy()
 		end
 	end
+
+	local GLYPH_MAP = {
+		home = "⌂",
+		egg = "◈",
+		farm = "❖",
+		event = "✦",
+		player = "◉",
+		system = "⚙",
+	}
 
 	function self.connectZigZagLines(lineCol: Color3)
 		self.lastLineCol = lineCol
@@ -81,8 +90,8 @@ function Sidebar.new(navScroll, contentScroll)
 				table.insert(points, { x = cx, y = cy })
 			end
 
-			local circleRadius = 7 -- tính cả độ dày viền ngoài của vòng tròn
-			local edgeGap = 2 -- khoảng hở sạch sát mép vòng tròn
+			local circleRadius = 7
+			local edgeGap = 2
 
 			for i = 1, #points - 1 do
 				local ax, ay = points[i].x, points[i].y
@@ -104,7 +113,7 @@ function Sidebar.new(navScroll, contentScroll)
 					seg.AnchorPoint = Vector2.new(0.5, 0.5)
 					seg.Rotation = deg
 					seg.BackgroundColor3 = lineCol
-					seg.BackgroundTransparency = 0.25
+					seg.BackgroundTransparency = 0.2
 					seg.BorderSizePixel = 0
 					seg.ZIndex = overlay.ZIndex + 1
 					seg.Parent = overlay
@@ -137,12 +146,16 @@ function Sidebar.new(navScroll, contentScroll)
 		return holder
 	end
 
-	function self.createMainNavItem(routeId: string, titleText: string, iconGlyph: string, order: number, hasChildren: boolean?)
+	function self.createMainNavItem(routeId: string, titleText: string, iconGlyph: string, order: number, hasChildren: any)
+		local showArrow = (hasChildren == true or hasChildren == "v" or hasChildren == "▾")
+		local displayGlyph = GLYPH_MAP[string.lower(tostring(iconGlyph))] or iconGlyph
+
 		local btn = Instance.new("TextButton")
 		btn.LayoutOrder = order
 		btn.Size = UDim2.new(1, -16, 0, 34)
 		btn.Position = UDim2.fromOffset(8, 0)
 		btn.Text = ""
+		btn.BackgroundTransparency = 1
 		btn.BorderSizePixel = 0
 		btn.AutoButtonColor = false
 		btn.ZIndex = 3
@@ -163,8 +176,8 @@ function Sidebar.new(navScroll, contentScroll)
 		icon.Position = UDim2.new(0, 14, 0.5, -9)
 		icon.BackgroundTransparency = 1
 		icon.Font = Enum.Font.GothamBold
-		icon.TextSize = 12
-		icon.Text = iconGlyph
+		icon.TextSize = 13
+		icon.Text = displayGlyph
 		icon.ZIndex = 4
 		icon.Parent = btn
 
@@ -185,7 +198,7 @@ function Sidebar.new(navScroll, contentScroll)
 		arrow.BackgroundTransparency = 1
 		arrow.Font = Enum.Font.GothamBold
 		arrow.TextSize = 10
-		arrow.Text = hasChildren and "v" or ""
+		arrow.Text = showArrow and "v" or ""
 		arrow.ZIndex = 4
 		arrow.Parent = btn
 
@@ -196,12 +209,15 @@ function Sidebar.new(navScroll, contentScroll)
 			label = lbl,
 			arrow = arrow,
 			title = string.upper(titleText),
+			setIconColor = function(col: Color3)
+				icon.TextColor3 = col
+			end,
 		}
 
 		return btn
 	end
 
-	function self.createSubNavItem(routeId: string, labelText: string, parentGroup: string, order: number, xOffset: number)
+	function self.createSubNavItem(routeId: string, labelText: string, parentGroup: string, order: number, xOffset: number, _extraOffset: number?)
 		local row = Instance.new("Frame")
 		row.LayoutOrder = order
 		row.Size = UDim2.new(1, 0, 0, 28)
@@ -213,7 +229,7 @@ function Sidebar.new(navScroll, contentScroll)
 		hitBtn.Size = UDim2.fromScale(1, 1)
 		hitBtn.BackgroundTransparency = 1
 		hitBtn.Text = ""
-		hitBtn.ZIndex = 5
+		hitBtn.ZIndex = 6
 		hitBtn.Parent = row
 
 		local ringOuter = Instance.new("Frame")
@@ -233,7 +249,7 @@ function Sidebar.new(navScroll, contentScroll)
 		centerDot.Position = UDim2.fromScale(0.5, 0.5)
 		centerDot.AnchorPoint = Vector2.new(0.5, 0.5)
 		centerDot.BorderSizePixel = 0
-		centerDot.ZIndex = 4
+		centerDot.ZIndex = 5
 		centerDot.Parent = ringOuter
 		Instance.new("UICorner", centerDot).CornerRadius = UDim.new(1, 0)
 
@@ -255,6 +271,7 @@ function Sidebar.new(navScroll, contentScroll)
 			centerDot = centerDot,
 			label = lbl,
 			isSub = true,
+			parentGroup = parentGroup,
 			title = string.upper(labelText),
 		}
 		table.insert(self.zigZagNodes, ringOuter)

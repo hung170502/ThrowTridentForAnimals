@@ -39,7 +39,7 @@ function Rows.new(themeMod, state, onStyleDirty)
 
     local function getPal()
         local base = themeMod.getActivePalette(state)
-        local tone = tonumber(state.hueTone) or 0
+        local tone = tonumber(state.hueTone) or 50
         if tone == 0 then
             return base
         end

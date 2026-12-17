@@ -21,7 +21,7 @@ function UIMod.build(parentPage, ctx, rows, orderBase: number)
 
     state.uiScalePercent = state.uiScalePercent or 100
     state.opacityPercent = state.opacityPercent or 96
-    state.hueTone = state.hueTone or -100
+    state.hueTone = state.hueTone or 50
     state.dimGamePercent = state.dimGamePercent or 55
     state.showStealHud = (state.showStealHud ~= false)
     state.showFinderHud = (state.showFinderHud ~= false)

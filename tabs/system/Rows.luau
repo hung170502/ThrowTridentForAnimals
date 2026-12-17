@@ -5,6 +5,7 @@ local Rows = {}
 
 local ICON_ASSETS = {
 	sliders = "rbxassetid://75780544616650",
+	custom_48 = "rbxassetid://71457658246709",
 }
 
 local function toNum(val: any, fallback: number): number
@@ -41,8 +42,6 @@ local function resolveIconAsset(iconKind: string, titleText: string): string?
 		return ICON_ASSETS[key]
 	end
 
-	-- Nếu iconKind truyền vào là glyph/ký tự lỗi (ví dụ "□", "\u{FFFD}", hoặc chuỗi không phải chữ/số thường)
-	-- ở nhóm "GIAO DIỆN" thì tự map sang icon sliders đã chọn
 	local cleanTitle = string.upper(tostring(titleText or ""))
 	if key == "" or key == "□" or key == "▯" or string.find(cleanTitle, "GIAO DI", 1, true) then
 		if key ~= "palette" and key ~= "star" and key ~= "diamond" and key ~= "orb" then
@@ -66,6 +65,7 @@ function Rows.new(themeMod, state, onStyleDirty)
 		toggles = {},
 		sliders = {},
 		swatches = {},
+		customIcons = {},
 	}
 
 	local function getPal()
@@ -107,6 +107,47 @@ function Rows.new(themeMod, state, onStyleDirty)
 			pal.Line = applyToneShade(pal.Line, tone * 0.4)
 		end
 		return pal
+	end
+
+	local function attachRowDivider(parent: Instance, showDivider: boolean?)
+		if showDivider == false then
+			return
+		end
+		local div = Instance.new("Frame")
+		div.Name = "RowDivider"
+		div.Position = UDim2.new(0, 0, 1, -1)
+		div.Size = UDim2.new(1, 0, 0, 1)
+		div.BorderSizePixel = 0
+		div.Parent = parent
+		table.insert(registry.dividers, div)
+	end
+
+	local function createCustomIcon48(parent: Instance, order: number, showDivider: boolean?)
+		local safeOrder = toNum(order, 1)
+		local initPal = getPal()
+
+		local row = Instance.new("Frame")
+		row.Name = "CustomIconRow_" .. tostring(safeOrder)
+		row.LayoutOrder = safeOrder
+		row.Size = UDim2.new(1, 0, 0, 56)
+		row.BackgroundTransparency = 1
+		row.Parent = parent
+
+		local icon = Instance.new("ImageLabel")
+		icon.Name = "CustomIcon48"
+		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		icon.Position = UDim2.new(0.5, 0, 0.5, 0)
+		icon.Image = ICON_ASSETS.custom_48
+		icon.Size = UDim2.fromOffset(48, 48)
+		icon.ImageColor3 = initPal.Accent or Color3.fromRGB(115, 125, 245)
+		icon.BackgroundTransparency = 1
+		icon.BorderSizePixel = 0
+		icon.ScaleType = Enum.ScaleType.Fit
+		icon.Parent = row
+
+		attachRowDivider(row, showDivider)
+		table.insert(registry.customIcons, icon)
+		return row, icon
 	end
 
 	local function createGroupHeader(parent: Instance, idxText: string?, titleText: string, order: number)
@@ -283,19 +324,6 @@ function Rows.new(themeMod, state, onStyleDirty)
 		})
 
 		return container, body
-	end
-
-	local function attachRowDivider(parent: Instance, showDivider: boolean?)
-		if showDivider == false then
-			return
-		end
-		local div = Instance.new("Frame")
-		div.Name = "RowDivider"
-		div.Position = UDim2.new(0, 0, 1, -1)
-		div.Size = UDim2.new(1, 0, 0, 1)
-		div.BorderSizePixel = 0
-		div.Parent = parent
-		table.insert(registry.dividers, div)
 	end
 
 	local function createBaseRow(parent: Instance, labelText: string, order: number, showDivider: boolean?)
@@ -850,6 +878,9 @@ function Rows.new(themeMod, state, onStyleDirty)
 		for _, d in ipairs(registry.dividers) do
 			d.BackgroundColor3 = pal.Line
 		end
+		for _, cIcon in ipairs(registry.customIcons) do
+			cIcon.ImageColor3 = pal.Accent
+		end
 		for _, sh in ipairs(registry.subHeaders) do
 			sh.badge.BackgroundColor3 = pal.BgCard
 			sh.badgeStroke.Color = pal.Line
@@ -902,6 +933,7 @@ function Rows.new(themeMod, state, onStyleDirty)
 	return {
 		createGroupHeader = createGroupHeader,
 		createCollapsibleGroup = createCollapsibleGroup,
+		createCustomIcon48 = createCustomIcon48,
 		createSublineInfo = createSublineInfo,
 		createPillButton = createPillButton,
 		createDropdownRow = createDropdownRow,

@@ -2,46 +2,38 @@
 local SystemAssembler = {}
 
 local SUB_MODULES = {
-    { key = "Server",   path = "tabs/system/Server.luau",   order = 1 },
-    { key = "Webhook",  path = "tabs/system/Webhook.luau",  order = 2 },
-    { key = "Optimize", path = "tabs/system/Optimize.luau", order = 3 },
-    { key = "UI",       path = "tabs/system/UI.luau",       order = 4 },
-    { key = "Config",   path = "tabs/system/Config.luau",   order = 5 },
+	{ key = "Server",   path = "tabs/system/Server.luau",   order = 1 },
+	{ key = "Webhook",  path = "tabs/system/Webhook.luau",  order = 2 },
+	{ key = "Optimize", path = "tabs/system/Optimize.luau", order = 3 },
+	{ key = "UI",       path = "tabs/system/UI.luau",       order = 4 },
+	{ key = "Config",   path = "tabs/system/Config.luau",   order = 5 },
 }
 
 function SystemAssembler.assemble(parentPage, ctx)
-    assert(type(ctx.loadModule) == "function", "Cần ctx.loadModule để nạp các file lẻ")
+	assert(type(ctx.loadModule) == "function", "Cần ctx.loadModule để nạp các file lẻ")
 
-    local sections = {}
-    local themeFns = {}
+	local RowsMod = ctx.loadModule("tabs/system/Rows.luau")
+	assert(type(RowsMod) == "table" and type(RowsMod.new) == "function", "Rows.luau không hợp lệ")
 
-    for _, item in ipairs(SUB_MODULES) do
-        local ok, mod = pcall(ctx.loadModule, item.path)
-        if ok and type(mod) == "table" and type(mod.build) == "function" then
-            local built = mod.build(parentPage, ctx, item.order)
-            if type(built) == "table" then
-                if built.section then
-                    sections[item.key] = built.section
-                end
-                if type(built.applyTheme) == "function" then
-                    table.insert(themeFns, built.applyTheme)
-                end
-            end
-        end
-    end
+	local rows = RowsMod.new(ctx.theme, ctx.state, ctx.applyAllStyles)
+	local sections = {}
 
-    local function applyTheme()
-        for _, fn in ipairs(themeFns) do
-            pcall(fn)
-        end
-    end
+	for _, item in ipairs(SUB_MODULES) do
+		local ok, mod = pcall(ctx.loadModule, item.path)
+		assert(ok and type(mod) == "table" and type(mod.build) == "function", "Lỗi nạp module " .. item.path)
 
-    applyTheme()
+		local built = mod.build(parentPage, ctx, rows, item.order)
+		if type(built) == "table" and built.section then
+			sections[item.key] = built.section
+		end
+	end
 
-    return {
-        sections = sections,
-        applyTheme = applyTheme,
-    }
+	rows.applyTheme()
+
+	return {
+		sections = sections,
+		applyTheme = rows.applyTheme,
+	}
 end
 
 return SystemAssembler

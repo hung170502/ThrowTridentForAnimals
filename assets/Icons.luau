@@ -27,10 +27,6 @@ local CATALOG: { [string]: IconSpec } = {
 		id = "rbxassetid://75780544616650",
 		size = UDim2.fromOffset(14, 14),
 	},
-	custom48 = {
-		id = "rbxassetid://71457658246709",
-		size = UDim2.fromOffset(48, 48),
-	},
 	ui_color = {
 		id = "rbxassetid://127369887384101",
 		size = UDim2.fromOffset(14, 14),
@@ -47,61 +43,86 @@ local CATALOG: { [string]: IconSpec } = {
 		id = "rbxassetid://109718589733073",
 		size = UDim2.fromOffset(14, 14),
 	},
+	custom48 = {
+		id = "rbxassetid://71457658246709",
+		size = UDim2.fromOffset(48, 48),
+	},
 }
 
 local ALIASES: { [string]: string } = {
+	["sliders"] = "sliders",
 	["interface"] = "sliders",
 	["ui"] = "sliders",
 	["giao dien"] = "sliders",
 	["giao diện"] = "sliders",
-	["□"] = "sliders",
-	["▯"] = "sliders",
-	["\u{FFFD}"] = "sliders",
-	["custom_48"] = "custom48",
-	["icon48"] = "custom48",
 
-	-- Icons giao diện màu
+	["ui_color"] = "ui_color",
 	["giao dien mau"] = "ui_color",
 	["giao diện màu"] = "ui_color",
 	["color_ui"] = "ui_color",
 	["theme_color"] = "ui_color",
 
-	-- Icons Hub Game
-	["hub game"] = "hub_game",
 	["hub_game"] = "hub_game",
+	["hub game"] = "hub_game",
+	["hud game"] = "hub_game",
+	["hud_game"] = "hub_game",
 	["game"] = "hub_game",
 	["hub"] = "hub_game",
+	["hud"] = "hub_game",
 
-	-- Icons Mặc định
+	["default_icon"] = "default_icon",
 	["mac dinh"] = "default_icon",
 	["mặc định"] = "default_icon",
 	["default"] = "default_icon",
 	["reset"] = "default_icon",
 
-	-- Icons Quick Bar
-	["quick bar"] = "quick_bar",
 	["quick_bar"] = "quick_bar",
+	["quick bar"] = "quick_bar",
 	["quickbar"] = "quick_bar",
+
+	["custom48"] = "custom48",
+	["custom_48"] = "custom48",
+	["icon48"] = "custom48",
 }
 
-local function normalizeKey(rawKey: any): string
-	if rawKey == nil then
-		return ""
+local function normalizeKey(rawKey: any, titleHint: any?): string
+	local candidates = { rawKey, titleHint }
+
+	for _, item in ipairs(candidates) do
+		if item ~= nil then
+			local s = string.lower(string.gsub(tostring(item), "^%s*(.-)%s*$", "%1"))
+			if ALIASES[s] then
+				return ALIASES[s]
+			end
+			if CATALOG[s] then
+				return s
+			end
+
+			local upper = string.upper(s)
+			if string.find(upper, "GIAO DI", 1, true) and string.find(upper, "M", 1, true) then
+				return "ui_color"
+			end
+			if string.find(upper, "GIAO DI", 1, true) then
+				return "sliders"
+			end
+			if string.find(upper, "HUD", 1, true) or string.find(upper, "HUB", 1, true) or string.find(upper, "GAME", 1, true) then
+				return "hub_game"
+			end
+			if string.find(upper, "M", 1, true) and string.find(upper, "NH", 1, true) then
+				return "default_icon"
+			end
+			if string.find(upper, "QUICK", 1, true) or string.find(upper, "BAR", 1, true) then
+				return "quick_bar"
+			end
+		end
 	end
-	local s = string.lower(string.gsub(tostring(rawKey), "^%s*(.-)%s*$", "%1"))
-	if s == "" then
+
+	local rawStr = string.lower(string.gsub(tostring(rawKey or ""), "^%s*(.-)%s*$", "%1"))
+	if rawStr == "" or not string.find(rawStr, "[%w_]") then
 		return "sliders"
 	end
-	if ALIASES[s] then
-		return ALIASES[s]
-	end
-	if CATALOG[s] then
-		return s
-	end
-	if not string.find(s, "[%w_]") then
-		return "sliders"
-	end
-	return s
+
+	return rawStr
 end
 
 local function normalizeAssetId(idOrNumber: any): string
@@ -145,21 +166,20 @@ function Icons.alias(aliasName: string, targetKey: string)
 	end
 end
 
-function Icons.get(key: any): IconSpec?
-	local resolved = normalizeKey(key)
-	return CATALOG[resolved]
+function Icons.get(key: any, titleHint: any?): IconSpec?
+	return CATALOG[normalizeKey(key, titleHint)]
 end
 
-function Icons.has(key: any): boolean
-	return Icons.get(key) ~= nil
+function Icons.has(key: any, titleHint: any?): boolean
+	return Icons.get(key, titleHint) ~= nil
 end
 
-function Icons.apply(img: ImageLabel, key: any, opts: ApplyOptions?): boolean
+function Icons.apply(img: ImageLabel, key: any, opts: ApplyOptions?, titleHint: any?): boolean
 	if typeof(img) ~= "Instance" or not img:IsA("ImageLabel") then
 		return false
 	end
 
-	local resolvedKey = normalizeKey(key)
+	local resolvedKey = normalizeKey(key, titleHint)
 	local spec = CATALOG[resolvedKey]
 	if not spec then
 		return false
@@ -216,8 +236,8 @@ function Icons.apply(img: ImageLabel, key: any, opts: ApplyOptions?): boolean
 	return true
 end
 
-function Icons.create(parent: Instance?, key: any, opts: ApplyOptions?): ImageLabel?
-	local resolvedKey = normalizeKey(key)
+function Icons.create(parent: Instance?, key: any, opts: ApplyOptions?, titleHint: any?): ImageLabel?
+	local resolvedKey = normalizeKey(key, titleHint)
 	local spec = CATALOG[resolvedKey]
 	if not spec then
 		return nil
@@ -228,7 +248,7 @@ function Icons.create(parent: Instance?, key: any, opts: ApplyOptions?): ImageLa
 	img.Name = o.name or ("Icon_" .. resolvedKey)
 	img.AnchorPoint = o.anchor or Vector2.new(0.5, 0.5)
 	img.Position = o.pos or UDim2.fromScale(0.5, 0.5)
-	Icons.apply(img, resolvedKey, o)
+	Icons.apply(img, resolvedKey, o, titleHint)
 
 	if typeof(parent) == "Instance" then
 		img.Parent = parent

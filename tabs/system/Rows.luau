@@ -5,11 +5,11 @@ local Rows = {}
 
 local FALLBACK_IDS = {
 	sliders = "rbxassetid://75780544616650",
-	custom48 = "rbxassetid://71457658246709",
 	ui_color = "rbxassetid://127369887384101",
 	hub_game = "rbxassetid://72669221096319",
 	default_icon = "rbxassetid://112330254035751",
 	quick_bar = "rbxassetid://109718589733073",
+	custom48 = "rbxassetid://71457658246709",
 }
 
 local function toNum(val: any, fallback: number): number
@@ -40,12 +40,56 @@ local function applyToneShade(col: Color3, tone: number): Color3
 	end
 end
 
+local function resolveFallbackKey(iconKey: any, titleHint: any?): string
+	local items = { iconKey, titleHint }
+	for _, item in ipairs(items) do
+		if item ~= nil then
+			local s = string.lower(string.gsub(tostring(item), "^%s*(.-)%s*$", "%1"))
+			if FALLBACK_IDS[s] then
+				return s
+			end
+			if s == "giao dien mau" or s == "giao diện màu" or s == "color_ui" then
+				return "ui_color"
+			end
+			if s == "giao dien" or s == "giao diện" or s == "interface" or s == "ui" then
+				return "sliders"
+			end
+			if s == "hub game" or s == "hud game" or s == "hud_game" or s == "game" or s == "hud" or s == "hub" then
+				return "hub_game"
+			end
+			if s == "mac dinh" or s == "mặc định" or s == "default" then
+				return "default_icon"
+			end
+			if s == "quick bar" or s == "quickbar" then
+				return "quick_bar"
+			end
+
+			local upper = string.upper(s)
+			if string.find(upper, "GIAO DI", 1, true) and string.find(upper, "M", 1, true) then
+				return "ui_color"
+			end
+			if string.find(upper, "GIAO DI", 1, true) then
+				return "sliders"
+			end
+			if string.find(upper, "HUD", 1, true) or string.find(upper, "HUB", 1, true) or string.find(upper, "GAME", 1, true) then
+				return "hub_game"
+			end
+			if string.find(upper, "M", 1, true) and string.find(upper, "NH", 1, true) then
+				return "default_icon"
+			end
+			if string.find(upper, "QUICK", 1, true) or string.find(upper, "BAR", 1, true) then
+				return "quick_bar"
+			end
+		end
+	end
+	return "sliders"
+end
+
 local function resolveIconsModule(iconsMod: any)
 	if type(iconsMod) == "table" and type(iconsMod.create) == "function" then
 		return iconsMod
 	end
 
-	-- Thử lấy từ shared / getgenv nếu loader có gắn sẵn
 	local okEnv, env = pcall(getgenv)
 	if okEnv and type(env) == "table" then
 		local sharedHub = env.DivineHub or env.DivineHubShared
@@ -62,11 +106,10 @@ local function resolveIconsModule(iconsMod: any)
 		end
 	end
 
-	-- Leo cây Instance an toàn (dừng ngay khi gặp nil)
 	local okScript, cur = pcall(function()
 		return script and script.Parent or nil
 	end)
-	if not okScript then
+	if not okScript or typeof(cur) ~= "Instance" then
 		return nil
 	end
 
@@ -155,7 +198,7 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 		return pal
 	end
 
-	local function mountIcon(parent: Instance, iconKey: any, size: UDim2?, color: Color3?, name: string?): ImageLabel?
+	local function mountIcon(parent: Instance, iconKey: any, size: UDim2?, color: Color3?, name: string?, titleHint: any?): ImageLabel?
 		local resolvedColor = color or getPal().Accent or Color3.fromRGB(115, 125, 245)
 		local resolvedSize = size or UDim2.fromOffset(14, 14)
 
@@ -167,33 +210,24 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 				color = resolvedColor,
 				pos = UDim2.fromScale(0.5, 0.5),
 				anchor = Vector2.new(0.5, 0.5),
-			})
+			}, titleHint)
 		end
 
 		if not img then
-			local keyStr = string.lower(string.gsub(tostring(iconKey or ""), "^%s*(.-)%s*$", "%1"))
-			local fallbackAsset = FALLBACK_IDS[keyStr]
-			if not fallbackAsset then
-				local upperTitle = string.upper(tostring(parent and parent.Parent and parent.Parent.Name or ""))
-				if keyStr == "" or keyStr == "□" or string.find(upperTitle, "GIAO DI", 1, true) then
-					fallbackAsset = FALLBACK_IDS.sliders
-				end
-			end
-
-			if fallbackAsset then
-				local created = Instance.new("ImageLabel")
-				created.Name = name or ("Icon_" .. (keyStr ~= "" and keyStr or "default"))
-				created.AnchorPoint = Vector2.new(0.5, 0.5)
-				created.Position = UDim2.fromScale(0.5, 0.5)
-				created.Size = resolvedSize
-				created.BackgroundTransparency = 1
-				created.BorderSizePixel = 0
-				created.Image = fallbackAsset
-				created.ImageColor3 = resolvedColor
-				created.ScaleType = Enum.ScaleType.Fit
-				created.Parent = parent
-				img = created
-			end
+			local keyResolved = resolveFallbackKey(iconKey, titleHint)
+			local fallbackAsset = FALLBACK_IDS[keyResolved] or FALLBACK_IDS.sliders
+			local created = Instance.new("ImageLabel")
+			created.Name = name or ("Icon_" .. keyResolved)
+			created.AnchorPoint = Vector2.new(0.5, 0.5)
+			created.Position = UDim2.fromScale(0.5, 0.5)
+			created.Size = resolvedSize
+			created.BackgroundTransparency = 1
+			created.BorderSizePixel = 0
+			created.Image = fallbackAsset
+			created.ImageColor3 = resolvedColor
+			created.ScaleType = Enum.ScaleType.Fit
+			created.Parent = parent
+			img = created
 		end
 
 		if img then
@@ -226,7 +260,7 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 		row.BackgroundTransparency = 1
 		row.Parent = parent
 
-		local icon = mountIcon(row, "custom48", UDim2.fromOffset(48, 48), initPal.Accent, "CustomIcon48")
+		local icon = mountIcon(row, "custom48", UDim2.fromOffset(48, 48), initPal.Accent, "CustomIcon48", "custom48")
 		attachRowDivider(row, showDivider)
 		return row, icon
 	end
@@ -253,7 +287,7 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 		stroke.Thickness = 1
 		stroke.Parent = badge
 
-		local iconImg = mountIcon(badge, iconKey, UDim2.fromOffset(14, 14), initPal.Accent, "RowIcon_" .. tostring(iconKey))
+		local iconImg = mountIcon(badge, iconKey, UDim2.fromOffset(14, 14), initPal.Accent, "RowIcon_" .. tostring(iconKey), labelText)
 
 		local lbl = Instance.new("TextLabel")
 		lbl.Position = UDim2.new(0, 30, 0, 0)
@@ -370,24 +404,12 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 
 		local iconImg = mountIcon(
 			badge,
-			safeIcon ~= "" and safeIcon or safeTitle,
+			safeIcon,
 			UDim2.fromOffset(14, 14),
 			initPal.Accent,
-			"GroupIcon"
+			"GroupIcon",
+			safeTitle
 		)
-
-		local iconLbl: TextLabel? = nil
-		if not iconImg then
-			local lbl = Instance.new("TextLabel")
-			lbl.Name = "GroupGlyph"
-			lbl.Size = UDim2.fromScale(1, 1)
-			lbl.BackgroundTransparency = 1
-			lbl.Font = Enum.Font.GothamBold
-			lbl.TextSize = 11
-			lbl.Text = safeIcon
-			lbl.Parent = badge
-			iconLbl = lbl
-		end
 
 		local titleLbl = Instance.new("TextLabel")
 		titleLbl.Position = UDim2.new(0, 30, 0, 0)
@@ -439,7 +461,7 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 			badge = badge,
 			badgeStroke = badgeStroke,
 			iconImg = iconImg,
-			iconLbl = iconLbl,
+			iconLbl = nil,
 			titleLbl = titleLbl,
 			line = line,
 			chevron = chevron,
@@ -949,7 +971,7 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 			grad.Rotation = 135
 			grad.Parent = orb
 
-			local colorTag = mountIcon(orb, "ui_color", UDim2.fromOffset(14, 14), initPal.Text, "PaletteColorIcon")
+			local colorTag = mountIcon(orb, "ui_color", UDim2.fromOffset(14, 14), initPal.Text, "PaletteColorIcon", "ui_color")
 			if not colorTag then
 				local highlight = Instance.new("Frame")
 				highlight.Position = UDim2.new(0.2, 0, 0.18, 0)

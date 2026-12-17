@@ -19,6 +19,10 @@ local BASE_URL = "https://raw.githubusercontent.com/hung170502/ThrowTridentForAn
 local BASE_PATH = ""
 local moduleCache = {}
 
+local function __stepTrace(msg: string)
+	print("[STEP211] " .. msg)
+end
+
 local function stripBom(text: string): string
 	if type(text) ~= "string" then
 		return text
@@ -246,8 +250,13 @@ local components = (type(ComponentsMod) == "table" and type(ComponentsMod.new) =
 	end)
 	or {}
 
+__stepTrace("before WindowMod.new")
 local window = __safeWindowNew(playerGui, state)
+__stepTrace("after WindowMod.new | window=" .. type(window))
+
+__stepTrace("before SidebarMod.new")
 local sidebar = __safeSidebarNew(window and window.navScroll, window and window.contentScroll)
+__stepTrace("after SidebarMod.new | sidebar=" .. type(sidebar))
 
 local homePage = sidebar.createRoutePage("Home")
 local stealPage = sidebar.createRoutePage("Steal")
@@ -560,7 +569,9 @@ if type(UITab) == "table" and type(UITab.build) == "function" then
 	if okUi then uiRefs = resUi end
 end
 
+__stepTrace("before applyAllStyles")
 applyAllStyles()
+__stepTrace("after applyAllStyles")
 __setUiVisible(true)
 
 local function scrollToSystemSection(targetKey: string)
@@ -702,7 +713,9 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	end
 end)
 
+__stepTrace("before selectRoute")
 selectRoute("Server")
+__stepTrace("after selectRoute")
 
 task.spawn(function()
 	while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do

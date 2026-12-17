@@ -152,8 +152,40 @@ local function applyNavSelectionStyles(pal)
 	end
 end
 
+local function shiftTone(col: Color3, tone: number): Color3
+    if typeof(col) ~= "Color3" or type(tone) ~= "number" or tone == 0 then
+        return col
+    end
+    local h, s, v = col:ToHSV()
+    local shiftedH = (h + (tone / 100) * 0.45) % 1
+    if shiftedH < 0 then
+        shiftedH += 1
+    end
+    return Color3.fromHSV(shiftedH, s, v)
+end
+
+local function getTonedPalette()
+    local basePal = ThemeMod.getActivePalette(state)
+    local tone = tonumber(state.hueTone) or 0
+    if tone == 0 then
+        return basePal
+    end
+
+    local pal = table.clone(basePal)
+    if pal.Accent then
+        pal.Accent = shiftTone(pal.Accent, tone)
+    end
+    if pal.OrbA then
+        pal.OrbA = shiftTone(pal.OrbA, tone)
+    end
+    if pal.OrbB then
+        pal.OrbB = shiftTone(pal.OrbB, tone)
+    end
+    return pal
+end
+
 local function applyAllStyles()
-	local pal = ThemeMod.getActivePalette(state)
+	local pal = getTonedPalette()
 	local transp = math.clamp((100 - state.opacityPercent) / 100, 0, 0.55)
 
 	window.mainFrame.BackgroundColor3 = pal.BgMain

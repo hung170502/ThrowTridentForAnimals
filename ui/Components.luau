@@ -50,15 +50,13 @@ function Components.new(getActivePalette)
     if iconKind ~= "sliders" and iconKind ~= "palette" then
         return nil
     end
-
     local baseZ = (parent:IsA("GuiObject") and parent.ZIndex or 1) + 15
-
     local badge = Instance.new("Frame")
     badge.Name = "SubGroupIconBadge_" .. tostring(iconKind)
     badge.Size = UDim2.fromOffset(24, 24)
     badge.Position = UDim2.fromOffset(-2, -2)
-    badge.BackgroundColor3 = Color3.fromRGB(46, 49, 88)
-    badge.BackgroundTransparency = 0.25
+    badge.BackgroundColor3 = Color3.fromRGB(44, 47, 84)
+    badge.BackgroundTransparency = 0.2
     badge.BorderSizePixel = 0
     badge.ZIndex = baseZ
     badge.Parent = parent
@@ -66,101 +64,78 @@ function Components.new(getActivePalette)
 
     local badgeStroke = Instance.new("UIStroke")
     badgeStroke.Thickness = 1
-    badgeStroke.Color = Color3.fromRGB(108, 117, 182)
+    badgeStroke.Color = Color3.fromRGB(104, 113, 176)
     badgeStroke.Transparency = 0.45
     badgeStroke.Parent = badge
 
     local canvas = Instance.new("Frame")
     canvas.Name = "GlyphCanvas"
-    canvas.Size = UDim2.fromOffset(18, 18)
-    canvas.Position = UDim2.fromOffset(3, 3)
+    canvas.Size = UDim2.fromOffset(20, 20)
+    canvas.Position = UDim2.fromOffset(2, 2)
     canvas.BackgroundTransparency = 1
     canvas.BorderSizePixel = 0
     canvas.ZIndex = baseZ + 1
     canvas.Parent = badge
 
-    local strokeCol = Color3.fromRGB(182, 190, 240)
-    local brightCol = Color3.fromRGB(220, 226, 255)
+    local axisCol = Color3.fromRGB(168, 177, 232)
+    local pipCol = Color3.fromRGB(218, 224, 255)
 
     if iconKind == "sliders" then
-        -- 3 trục chỉnh dọc mảnh trải đều ngang khung 18x18 + 3 chấm tròn lệch tầng
-        local xs = { 4, 9, 14 }
-        local dotYs = { 11, 5, 9 }
-        for i = 1, 3 do
-            local x = xs[i]
-            local dy = dotYs[i]
-
+        local cols = { { x = 4, y = 12 }, { x = 10, y = 5 }, { x = 16, y = 10 } }
+        for _, c in ipairs(cols) do
             local axis = Instance.new("Frame")
             axis.Name = "SliderAxis"
-            axis.Size = UDim2.fromOffset(2, 14)
-            axis.Position = UDim2.fromOffset(x - 1, 2)
-            axis.BackgroundColor3 = strokeCol
-            axis.BackgroundTransparency = 0.15
+            axis.Size = UDim2.fromOffset(1, 14)
+            axis.Position = UDim2.fromOffset(c.x, 3)
+            axis.BackgroundColor3 = axisCol
+            axis.BackgroundTransparency = 0.1
             axis.BorderSizePixel = 0
             axis.ZIndex = baseZ + 1
             axis.Parent = canvas
-            Instance.new("UICorner", axis).CornerRadius = UDim.new(1, 0)
 
             local knob = Instance.new("Frame")
             knob.Name = "SliderKnob"
-            knob.Size = UDim2.fromOffset(6, 6)
-            knob.Position = UDim2.fromOffset(x - 3, dy)
-            knob.BackgroundColor3 = brightCol
+            knob.Size = UDim2.fromOffset(4, 4)
+            knob.Position = UDim2.fromOffset(c.x - 1, c.y)
+            knob.BackgroundColor3 = pipCol
             knob.BorderSizePixel = 0
             knob.ZIndex = baseZ + 2
             knob.Parent = canvas
             Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
         end
     elseif iconKind == "palette" then
-        -- Bảng màu họa sĩ có viền tròn + 3 chấm màu rõ nét
-        local disc = Instance.new("Frame")
-        disc.Name = "PaletteDisc"
-        disc.Size = UDim2.fromOffset(14, 14)
-        disc.Position = UDim2.fromOffset(2, 2)
-        disc.BackgroundColor3 = Color3.fromRGB(54, 58, 104)
-        disc.BackgroundTransparency = 0.25
-        disc.BorderSizePixel = 0
-        disc.ZIndex = baseZ + 1
-        disc.Parent = canvas
-        Instance.new("UICorner", disc).CornerRadius = UDim.new(1, 0)
+        local ringHolder = Instance.new("Frame")
+        ringHolder.Name = "PaletteRingHolder"
+        ringHolder.Size = UDim2.fromOffset(14, 14)
+        ringHolder.Position = UDim2.fromOffset(3, 3)
+        ringHolder.BackgroundTransparency = 1
+        ringHolder.BorderSizePixel = 0
+        ringHolder.ZIndex = baseZ + 1
+        ringHolder.Parent = canvas
+        Instance.new("UICorner", ringHolder).CornerRadius = UDim.new(1, 0)
 
-        local discStroke = Instance.new("UIStroke")
-        discStroke.Thickness = 1.5
-        discStroke.Color = brightCol
-        discStroke.Transparency = 0.1
-        discStroke.Parent = disc
+        local ringStroke = Instance.new("UIStroke")
+        ringStroke.Thickness = 1.3
+        ringStroke.Color = pipCol
+        ringStroke.Transparency = 0.1
+        ringStroke.Parent = ringHolder
 
-        local cut = Instance.new("Frame")
-        cut.Name = "PaletteCutout"
-        cut.Size = UDim2.fromOffset(5, 5)
-        cut.Position = UDim2.fromOffset(9, 9)
-        cut.BackgroundColor3 = Color3.fromRGB(46, 49, 88)
-        cut.BackgroundTransparency = 0.2
-        cut.BorderSizePixel = 0
-        cut.ZIndex = baseZ + 2
-        cut.Parent = disc
-        Instance.new("UICorner", cut).CornerRadius = UDim.new(1, 0)
-
-        local dots = {
-            { 4, 4, brightCol },
-            { 9, 4, strokeCol },
-            { 4, 9, strokeCol },
-        }
+        local dots = { { 4, 4, pipCol }, { 9, 4, axisCol }, { 4, 9, axisCol } }
         for _, pt in ipairs(dots) do
             local pip = Instance.new("Frame")
             pip.Name = "PaletteDot"
-            pip.Size = UDim2.fromOffset(3, 3)
+            pip.Size = UDim2.fromOffset(2, 2)
             pip.Position = UDim2.fromOffset(pt[1], pt[2])
             pip.BackgroundColor3 = pt[3]
             pip.BorderSizePixel = 0
-            pip.ZIndex = baseZ + 3
-            pip.Parent = disc
+            pip.ZIndex = baseZ + 2
+            pip.Parent = ringHolder
             Instance.new("UICorner", pip).CornerRadius = UDim.new(1, 0)
         end
     end
-
     return badge
 end
+
 
 
 	function self.createSubGroupCard(parent: Instance, subTitle: string, order: number, routeId: string, iconKind: string?)

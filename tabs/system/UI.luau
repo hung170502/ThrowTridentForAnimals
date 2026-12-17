@@ -1,10 +1,23 @@
 -- DivineHub/tabs/system/UI.luau
 local UIMod = {}
 
+local FALLBACK_PALETTES = {
+	{ Name = "Nightfall",   OrbA = Color3.fromRGB(115, 125, 245), OrbB = Color3.fromRGB(72, 62, 165) },
+	{ Name = "Moonstone",   OrbA = Color3.fromRGB(130, 152, 178), OrbB = Color3.fromRGB(74, 88, 112) },
+	{ Name = "Stardust",    OrbA = Color3.fromRGB(184, 108, 224), OrbB = Color3.fromRGB(108, 56, 154) },
+	{ Name = "Eclipse",     OrbA = Color3.fromRGB(142, 136, 178), OrbB = Color3.fromRGB(66, 62, 92) },
+	{ Name = "Nebula Rose", OrbA = Color3.fromRGB(218, 102, 134), OrbB = Color3.fromRGB(136, 52, 84) },
+	{ Name = "Polaris",     OrbA = Color3.fromRGB(78, 148, 238),  OrbB = Color3.fromRGB(42, 84, 164) },
+	{ Name = "Comet",       OrbA = Color3.fromRGB(46, 176, 178),  OrbB = Color3.fromRGB(26, 98, 116) },
+	{ Name = "Dawnlight",   OrbA = Color3.fromRGB(204, 194, 255), OrbB = Color3.fromRGB(132, 118, 214) },
+}
+
 function UIMod.build(parentPage, ctx, rows, orderBase: number)
 	local state = ctx.state
 	local themeMod = ctx.theme
-	local palettes = themeMod.Palettes or {}
+	local palettes = (type(themeMod) == "table" and type(themeMod.Palettes) == "table" and #themeMod.Palettes > 0)
+		and themeMod.Palettes
+		or FALLBACK_PALETTES
 
 	state.uiScalePercent = state.uiScalePercent or 100
 	state.opacityPercent = state.opacityPercent or 96
@@ -15,7 +28,7 @@ function UIMod.build(parentPage, ctx, rows, orderBase: number)
 
 	local section = Instance.new("Frame")
 	section.Name = "Section_UI"
-	section.LayoutOrder = orderBase
+	section.LayoutOrder = orderBase or 40
 	section.Size = UDim2.new(1, 0, 0, 0)
 	section.AutomaticSize = Enum.AutomaticSize.Y
 	section.BackgroundTransparency = 1

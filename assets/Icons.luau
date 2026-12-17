@@ -17,6 +17,7 @@ export type ApplyOptions = {
 	anchor: Vector2?,
 	color: Color3?,
 	transparency: number?,
+	rotation: number?,
 	zIndex: number?,
 }
 
@@ -43,6 +44,22 @@ local CATALOG: { [string]: IconSpec } = {
 		id = "rbxassetid://109718589733073",
 		size = UDim2.fromOffset(14, 14),
 	},
+	chevron_right = {
+		id = "rbxassetid://101007429951147",
+		size = UDim2.fromOffset(14, 14),
+	},
+	home = {
+		id = "rbxassetid://109841253338329",
+		size = UDim2.fromOffset(14, 14),
+	},
+	farm = {
+		id = "rbxassetid://100976494216154",
+		size = UDim2.fromOffset(14, 14),
+	},
+	players = {
+		id = "rbxassetid://114567720540659",
+		size = UDim2.fromOffset(14, 14),
+	},
 	custom48 = {
 		id = "rbxassetid://71457658246709",
 		size = UDim2.fromOffset(48, 48),
@@ -55,6 +72,9 @@ local ALIASES: { [string]: string } = {
 	["ui"] = "sliders",
 	["giao dien"] = "sliders",
 	["giao diện"] = "sliders",
+	["he thong"] = "sliders",
+	["hệ thống"] = "sliders",
+	["system"] = "sliders",
 
 	["ui_color"] = "ui_color",
 	["giao dien mau"] = "ui_color",
@@ -80,6 +100,31 @@ local ALIASES: { [string]: string } = {
 	["quick bar"] = "quick_bar",
 	["quickbar"] = "quick_bar",
 
+	["chevron-right"] = "chevron_right",
+	["chevron_right"] = "chevron_right",
+	["chevronright"] = "chevron_right",
+	["chevron"] = "chevron_right",
+	["arrow_right"] = "chevron_right",
+	["v"] = "chevron_right",
+	[">"] = "chevron_right",
+
+	["home"] = "home",
+	["trang chu"] = "home",
+	["trang chủ"] = "home",
+	["main"] = "home",
+
+	["farm"] = "farm",
+	["auto farm"] = "farm",
+	["autofarm"] = "farm",
+	["cay cuoc"] = "farm",
+	["cày cuốc"] = "farm",
+
+	["players"] = "players",
+	["player"] = "players",
+	["nguoi choi"] = "players",
+	["người chơi"] = "players",
+	["nguoi_choi"] = "players",
+
 	["custom48"] = "custom48",
 	["custom_48"] = "custom48",
 	["icon48"] = "custom48",
@@ -99,10 +144,22 @@ local function normalizeKey(rawKey: any, titleHint: any?): string
 			end
 
 			local upper = string.upper(s)
+			if string.find(upper, "CHEVRON", 1, true) or s == "v" or s == ">" then
+				return "chevron_right"
+			end
+			if string.find(upper, "HOME", 1, true) or string.find(upper, "TRANG CH", 1, true) then
+				return "home"
+			end
+			if string.find(upper, "FARM", 1, true) then
+				return "farm"
+			end
+			if (string.find(upper, "NG", 1, true) and string.find(upper, "CH", 1, true)) or string.find(upper, "PLAYER", 1, true) then
+				return "players"
+			end
 			if string.find(upper, "GIAO DI", 1, true) and string.find(upper, "M", 1, true) then
 				return "ui_color"
 			end
-			if string.find(upper, "GIAO DI", 1, true) then
+			if string.find(upper, "GIAO DI", 1, true) or string.find(upper, "TH", 1, true) then
 				return "sliders"
 			end
 			if string.find(upper, "HUD", 1, true) or string.find(upper, "HUB", 1, true) or string.find(upper, "GAME", 1, true) then
@@ -217,7 +274,10 @@ function Icons.apply(img: ImageLabel, key: any, opts: ApplyOptions?, titleHint: 
 	if typeof(o.pos) == "UDim2" then
 		img.Position = o.pos
 	end
-	if typeof(o.zIndex) == "number" then
+	if type(o.rotation) == "number" then
+		img.Rotation = o.rotation
+	end
+	if type(o.zIndex) == "number" then
 		img.ZIndex = o.zIndex
 	end
 

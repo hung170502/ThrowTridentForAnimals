@@ -68,8 +68,8 @@ function UIMod.build(parentPage, ctx, rows, orderBase: number)
 		end
 	end, true)
 
-	rows.createSliderRow(uiBody, "Tông màu", -100, 100, toNum(state.hueTone, 50), "", 4, function(v)
-		state.hueTone = toNum(v, 50)
+	rows.createSliderRow(uiBody, "Tông màu", -100, 100, toNum(state.hueTone, 0), "", 4, function(v)
+		state.hueTone = toNum(v, 0)
 		if type(ctx.applyAllStyles) == "function" then
 			ctx.applyAllStyles()
 		end

@@ -164,25 +164,6 @@ local function shiftTone(col: Color3, tone: number): Color3
     return Color3.fromHSV(shiftedH, s, v)
 end
 
-local function getTonedPalette()
-    local basePal = getTonedPalette(state, ThemeMod)
-    local tone = tonumber(state.hueTone) or 0
-    if tone == 0 then
-        return basePal
-    end
-
-    local pal = table.clone(basePal)
-    if pal.Accent then
-        pal.Accent = shiftTone(pal.Accent, tone)
-    end
-    if pal.OrbA then
-        pal.OrbA = shiftTone(pal.OrbA, tone)
-    end
-    if pal.OrbB then
-        pal.OrbB = shiftTone(pal.OrbB, tone)
-    end
-    return pal
-end
 
 local DEFAULT_PALETTE = {
     Accent = Color3.fromRGB(115, 125, 245),
@@ -252,7 +233,7 @@ local function getTonedPalette(state, themeModule)
 end
 
 local function applyAllStyles()
-	local pal = getTonedPalette()
+	local pal = getTonedPalette(state, ThemeMod)
 	local transp = math.clamp((100 - state.opacityPercent) / 100, 0, 0.55)
 
 	window.mainFrame.BackgroundColor3 = pal.BgMain

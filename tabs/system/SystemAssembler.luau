@@ -1,4 +1,4 @@
-﻿-- DivineHub/tabs/system/SystemAssembler.luau
+-- DivineHub/tabs/system/SystemAssembler.luau
 local SystemAssembler = {}
 
 local SUB_MODULES = {

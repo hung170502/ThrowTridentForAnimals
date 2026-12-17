@@ -105,6 +105,37 @@ local uiSubBtn = sidebar.createSubNavItem("UI", "Giao diện", "System", 10, 28,
 local configSubBtn = sidebar.createSubNavItem("Config", "Cấu hình", "System", 11, 16, 48)
 
 local trainRefs, systemRefs, uiRefs
+local isProgrammaticScroll = false
+
+local function applyNavSelectionStyles(pal)
+	local activeNav = sidebar.navButtons[sidebar.activeRoute]
+	local activeParentGroup = activeNav and activeNav.parentGroup or nil
+
+	for rId, item in pairs(sidebar.navButtons) do
+		local selected = (sidebar.activeRoute == rId)
+		if item.isSub then
+			item.ringOuter.BackgroundColor3 = pal.BgSidebar
+			item.ringStroke.Color = selected and Color3.fromRGB(255, 255, 255) or pal.Line:Lerp(pal.Muted, 0.35)
+			item.ringStroke.Thickness = selected and 1.6 or 1.25
+			item.centerDot.Visible = true
+			item.centerDot.BackgroundColor3 = selected and Color3.fromRGB(255, 255, 255) or pal.Muted:Lerp(pal.Text, 0.3)
+			item.centerDot.Size = selected and UDim2.fromOffset(6, 6) or UDim2.fromOffset(4, 4)
+			item.label.TextColor3 = selected and pal.Text or pal.Muted:Lerp(pal.Text, 0.58)
+			item.label.Font = selected and Enum.Font.GothamBold or Enum.Font.GothamMedium
+		else
+			local groupActive = selected or (activeParentGroup == rId)
+			item.button.BackgroundColor3 = groupActive and pal.ActiveTabBg or Color3.fromRGB(0, 0, 0)
+			item.button.BackgroundTransparency = groupActive and 0.04 or 1
+			item.bar.Visible = groupActive
+			item.bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+			local fg = groupActive and pal.Text or pal.Muted:Lerp(pal.Text, 0.55)
+			item.setIconColor(fg)
+			item.label.TextColor3 = fg
+			item.label.Font = Enum.Font.GothamMedium
+			item.arrow.TextColor3 = pal.Muted
+		end
+	end
+end
 
 local function applyAllStyles()
 	local pal = ThemeMod.getActivePalette(state)
@@ -146,34 +177,7 @@ local function applyAllStyles()
 	window.collapseBtn.BackgroundColor3 = pal.BgControl
 	window.collapseBtn.TextColor3 = pal.Text
 
-	local activeNav = sidebar.navButtons[sidebar.activeRoute]
-	local activeParentGroup = activeNav and activeNav.parentGroup or nil
-
-	for rId, item in pairs(sidebar.navButtons) do
-		local selected = (sidebar.activeRoute == rId)
-		if item.isSub then
-			item.ringOuter.BackgroundColor3 = pal.BgSidebar
-			item.ringStroke.Color = selected and Color3.fromRGB(255, 255, 255) or pal.Line:Lerp(pal.Muted, 0.35)
-			item.ringStroke.Thickness = selected and 1.6 or 1.25
-			item.centerDot.Visible = true
-			item.centerDot.BackgroundColor3 = selected and Color3.fromRGB(255, 255, 255) or pal.Muted:Lerp(pal.Text, 0.3)
-			item.centerDot.Size = selected and UDim2.fromOffset(6, 6) or UDim2.fromOffset(4, 4)
-			item.label.TextColor3 = selected and pal.Text or pal.Muted:Lerp(pal.Text, 0.58)
-			item.label.Font = selected and Enum.Font.GothamBold or Enum.Font.GothamMedium
-		else
-			local groupActive = selected or (activeParentGroup == rId)
-			item.button.BackgroundColor3 = groupActive and pal.ActiveTabBg or Color3.fromRGB(0, 0, 0)
-			item.button.BackgroundTransparency = groupActive and 0.04 or 1
-			item.bar.Visible = groupActive
-			item.bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-			local fg = groupActive and pal.Text or pal.Muted:Lerp(pal.Text, 0.55)
-			item.setIconColor(fg)
-			item.label.TextColor3 = fg
-			item.label.Font = Enum.Font.GothamMedium
-			item.arrow.TextColor3 = pal.Muted
-		end
-	end
-
+	applyNavSelectionStyles(pal)
 	sidebar.connectZigZagLines(pal.Line:Lerp(pal.Muted, 0.2))
 
 	for _, hTag in ipairs(components.headerTags) do
@@ -256,21 +260,25 @@ systemRefs = SystemTab.build(sysPage, ctx)
 uiRefs = UITab.build(uiPage, ctx)
 
 local function scrollToSystemSection(targetKey: string)
+	isProgrammaticScroll = true
 	task.defer(function()
 		local scroll = window.contentScroll
 		if not scroll then
+			isProgrammaticScroll = false
 			return
 		end
 		if targetKey == "Server" or targetKey == "System" then
 			scroll.CanvasPosition = Vector2.new(0, 0)
-			return
+		else
+			local sec = systemRefs and systemRefs.sections and systemRefs.sections[targetKey]
+			if sec and sec.AbsolutePosition and scroll.AbsolutePosition then
+				local deltaY = sec.AbsolutePosition.Y - scroll.AbsolutePosition.Y
+				local targetY = math.max(0, scroll.CanvasPosition.Y + deltaY - 8)
+				scroll.CanvasPosition = Vector2.new(0, targetY)
+			end
 		end
-		local sec = systemRefs and systemRefs.sections and systemRefs.sections[targetKey]
-		if sec and sec.AbsolutePosition and scroll.AbsolutePosition then
-			local deltaY = sec.AbsolutePosition.Y - scroll.AbsolutePosition.Y
-			local targetY = math.max(0, scroll.CanvasPosition.Y + deltaY - 8)
-			scroll.CanvasPosition = Vector2.new(0, targetY)
-		end
+		task.wait(0.05)
+		isProgrammaticScroll = false
 	end)
 end
 
@@ -301,6 +309,29 @@ local function selectRoute(routeId: string)
 		scrollToSystemSection(routeId)
 	end
 end
+
+-- Khi cuộn nội dung System, tự động sáng node sub-tab tương ứng ở sidebar
+local systemOrderKeys = { "Server", "Webhook", "Optimize", "UI", "Config" }
+window.contentScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+	if isProgrammaticScroll or not sysPage.Visible or not systemRefs or not systemRefs.sections then
+		return
+	end
+	local scroll = window.contentScroll
+	local scrollTop = scroll.AbsolutePosition.Y + 24
+	local matchedKey = "Server"
+
+	for _, key in ipairs(systemOrderKeys) do
+		local sec = systemRefs.sections[key]
+		if sec and sec.Visible and sec.AbsolutePosition.Y <= scrollTop then
+			matchedKey = key
+		end
+	end
+
+	if sidebar.activeRoute ~= matchedKey then
+		sidebar.activeRoute = matchedKey
+		applyNavSelectionStyles(ThemeMod.getActivePalette(state))
+	end
+end)
 
 homeBtn.MouseButton1Click:Connect(function()
 	selectRoute("Home")

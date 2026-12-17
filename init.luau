@@ -19,6 +19,21 @@ local BASE_URL = "https://raw.githubusercontent.com/hung170502/ThrowTridentForAn
 local BASE_PATH = "DivineHub/"
 local moduleCache = {}
 
+local function stripBom(text: string): string
+	if type(text) ~= "string" then
+		return text
+	end
+	-- UTF-8 BOM (EF BB BF)
+	if string.sub(text, 1, 3) == "\239\187\191" then
+		text = string.sub(text, 4)
+	end
+	-- UTF-16 BE BOM (FE FF) hoặc UTF-16 LE BOM (FF FE) nếu có
+	if string.sub(text, 1, 2) == "\254\255" or string.sub(text, 1, 2) == "\255\254" then
+		text = string.sub(text, 3)
+	end
+	return text
+end
+
 local function loadModule(relPath: string)
 	if moduleCache[relPath] ~= nil then
 		return moduleCache[relPath]
@@ -32,7 +47,7 @@ local function loadModule(relPath: string)
 			return game:HttpGet(BASE_URL .. relPath .. "?t=" .. tostring(os.clock()))
 		end)
 		if okHttp and type(body) == "string" and #body > 0 then
-			src = body
+			src = stripBom(body)
 		end
 	end
 
@@ -47,7 +62,7 @@ local function loadModule(relPath: string)
 		elseif typeof(readfile) == "function" then
 			local okRead, diskSrc = pcall(readfile, fullPath)
 			assert(okRead and type(diskSrc) == "string", "Không đọc được file local " .. fullPath)
-			src = diskSrc
+			src = stripBom(diskSrc)
 			chunkName = fullPath
 		else
 			error("Không tải được từ GitHub và executor không hỗ trợ loadfile/readfile cho: " .. relPath)

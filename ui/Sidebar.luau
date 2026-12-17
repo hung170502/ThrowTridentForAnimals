@@ -10,27 +10,69 @@ function Sidebar.new(navScroll, contentScroll)
 		zigZagNodes = {},
 	}
 
+	local function getNavPaddingTop(): number
+		local pad = navScroll:FindFirstChildOfClass("UIPadding")
+		return pad and pad.PaddingTop.Offset or 0
+	end
+
+	local function getNavListPadding(): number
+		local list = navScroll:FindFirstChildOfClass("UIListLayout")
+		return list and list.Padding.Offset or 2
+	end
+
 	function self.connectZigZagLines(lineCol: Color3)
 		for _, old in ipairs(navScroll:GetChildren()) do
 			if old:GetAttribute("ZigZagConnector") then
 				old:Destroy()
 			end
 		end
+
 		task.defer(function()
-			local visibleNodes = {}
-			for _, node in ipairs(self.zigZagNodes) do
-				local row = node.Parent
-				if row and row:IsA("GuiObject") and row.Visible then
-					table.insert(visibleNodes, node)
+			local visibleItems = {}
+			for _, entry in ipairs(self.subTabRows) do
+				local row = entry.row
+				local nav = self.navButtons[entry.routeId]
+				if row and row.Visible and nav and nav.ringOuter then
+					table.insert(visibleItems, {
+						row = row,
+						node = nav.ringOuter,
+						order = row.LayoutOrder,
+					})
 				end
 			end
-			for i = 1, #visibleNodes - 1 do
-				local a = visibleNodes[i]
-				local b = visibleNodes[i + 1]
-				local ax = (a.AbsolutePosition.X - navScroll.AbsolutePosition.X) + (a.AbsoluteSize.X * 0.5)
-				local ay = (a.AbsolutePosition.Y - navScroll.AbsolutePosition.Y) + (a.AbsoluteSize.Y * 0.5)
-				local bx = (b.AbsolutePosition.X - navScroll.AbsolutePosition.X) + (b.AbsoluteSize.X * 0.5)
-				local by = (b.AbsolutePosition.Y - navScroll.AbsolutePosition.Y) + (b.AbsoluteSize.Y * 0.5)
+
+			table.sort(visibleItems, function(a, b)
+				return a.order < b.order
+			end)
+
+			if #visibleItems < 2 then
+				return
+			end
+
+			local padTop = getNavPaddingTop()
+			local gapY = getNavListPadding()
+			local currentY = padTop
+
+			-- Tính tâm dọc theo vị trí thực tế của từng sub-row trong navScroll
+			local centers = {}
+			for idx, item in ipairs(visibleItems) do
+				local h = item.row.Size.Y.Offset
+				if h <= 0 then
+					h = 28
+				end
+				local relY = item.row.AbsolutePosition.Y - navScroll.AbsolutePosition.Y + navScroll.CanvasPosition.Y
+				local centerY = (relY > 2 and idx == 1) and (relY + h * 0.5) or (currentY + h * 0.5)
+				if idx > 1 and relY > centers[idx - 1].y + 4 then
+					centerY = relY + h * 0.5
+				end
+				local centerX = item.node.Position.X.Offset + (item.node.Size.X.Offset * 0.5)
+				table.insert(centers, { x = centerX, y = centerY })
+				currentY = (centerY + h * 0.5) + gapY
+			end
+
+			for i = 1, #centers - 1 do
+				local ax, ay = centers[i].x, centers[i].y
+				local bx, by = centers[i + 1].x, centers[i + 1].y
 
 				local dx = bx - ax
 				local dy = by - ay
@@ -44,6 +86,7 @@ function Sidebar.new(navScroll, contentScroll)
 				seg.AnchorPoint = Vector2.new(0.5, 0.5)
 				seg.Rotation = deg
 				seg.BackgroundColor3 = lineCol
+				seg.BackgroundTransparency = 0.2
 				seg.BorderSizePixel = 0
 				seg.ZIndex = 2
 				seg.Parent = navScroll
@@ -72,13 +115,14 @@ function Sidebar.new(navScroll, contentScroll)
 	function self.createMainNavItem(routeId: string, titleText: string, iconGlyph: string, order: number, hasChildren: boolean?)
 		local btn = Instance.new("TextButton")
 		btn.LayoutOrder = order
-		btn.Size = UDim2.new(1, 0, 0, 36)
+		btn.Size = UDim2.new(1, -16, 0, 34)
+		btn.Position = UDim2.fromOffset(8, 0)
 		btn.Text = ""
 		btn.BorderSizePixel = 0
 		btn.AutoButtonColor = false
 		btn.ZIndex = 3
 		btn.Parent = navScroll
-		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 9)
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 
 		local bar = Instance.new("Frame")
 		bar.Size = UDim2.fromOffset(3, 16)
@@ -90,18 +134,18 @@ function Sidebar.new(navScroll, contentScroll)
 		Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
 
 		local icon = Instance.new("TextLabel")
-		icon.Size = UDim2.fromOffset(20, 20)
-		icon.Position = UDim2.new(0, 15, 0.5, -10)
+		icon.Size = UDim2.fromOffset(18, 18)
+		icon.Position = UDim2.new(0, 14, 0.5, -9)
 		icon.BackgroundTransparency = 1
 		icon.Font = Enum.Font.GothamBold
-		icon.TextSize = 13
+		icon.TextSize = 12
 		icon.Text = iconGlyph
 		icon.ZIndex = 4
 		icon.Parent = btn
 
 		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(1, -60, 1, 0)
-		lbl.Position = UDim2.fromOffset(40, 0)
+		lbl.Size = UDim2.new(1, -56, 1, 0)
+		lbl.Position = UDim2.fromOffset(38, 0)
 		lbl.BackgroundTransparency = 1
 		lbl.Font = Enum.Font.GothamMedium
 		lbl.TextSize = 12.5
@@ -111,12 +155,12 @@ function Sidebar.new(navScroll, contentScroll)
 		lbl.Parent = btn
 
 		local arrow = Instance.new("TextLabel")
-		arrow.Size = UDim2.fromOffset(16, 16)
-		arrow.Position = UDim2.new(1, -22, 0.5, -8)
+		arrow.Size = UDim2.fromOffset(14, 14)
+		arrow.Position = UDim2.new(1, -20, 0.5, -7)
 		arrow.BackgroundTransparency = 1
 		arrow.Font = Enum.Font.GothamBold
-		arrow.TextSize = 11
-		arrow.Text = hasChildren and "▾" or ""
+		arrow.TextSize = 10
+		arrow.Text = hasChildren and "v" or ""
 		arrow.ZIndex = 4
 		arrow.Parent = btn
 
@@ -135,7 +179,7 @@ function Sidebar.new(navScroll, contentScroll)
 	function self.createSubNavItem(routeId: string, labelText: string, parentGroup: string, order: number, xOffset: number)
 		local row = Instance.new("Frame")
 		row.LayoutOrder = order
-		row.Size = UDim2.new(1, 0, 0, 30)
+		row.Size = UDim2.new(1, 0, 0, 28)
 		row.BackgroundTransparency = 1
 		row.ZIndex = 3
 		row.Parent = navScroll
@@ -148,8 +192,8 @@ function Sidebar.new(navScroll, contentScroll)
 		hitBtn.Parent = row
 
 		local ringOuter = Instance.new("Frame")
-		ringOuter.Size = UDim2.fromOffset(14, 14)
-		ringOuter.Position = UDim2.new(0, xOffset, 0.5, -7)
+		ringOuter.Size = UDim2.fromOffset(12, 12)
+		ringOuter.Position = UDim2.new(0, xOffset, 0.5, -6)
 		ringOuter.BorderSizePixel = 0
 		ringOuter.ZIndex = 4
 		ringOuter.Parent = row
@@ -160,7 +204,7 @@ function Sidebar.new(navScroll, contentScroll)
 		ringStroke.Parent = ringOuter
 
 		local centerDot = Instance.new("Frame")
-		centerDot.Size = UDim2.fromOffset(5, 5)
+		centerDot.Size = UDim2.fromOffset(4, 4)
 		centerDot.Position = UDim2.fromScale(0.5, 0.5)
 		centerDot.AnchorPoint = Vector2.new(0.5, 0.5)
 		centerDot.BorderSizePixel = 0
@@ -169,11 +213,11 @@ function Sidebar.new(navScroll, contentScroll)
 		Instance.new("UICorner", centerDot).CornerRadius = UDim.new(1, 0)
 
 		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(1, -(xOffset + 24), 1, 0)
-		lbl.Position = UDim2.fromOffset(xOffset + 22, 0)
+		lbl.Size = UDim2.new(1, -(xOffset + 22), 1, 0)
+		lbl.Position = UDim2.fromOffset(xOffset + 20, 0)
 		lbl.BackgroundTransparency = 1
 		lbl.Font = Enum.Font.Gotham
-		lbl.TextSize = 12.5
+		lbl.TextSize = 12
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
 		lbl.Text = labelText
 		lbl.ZIndex = 4

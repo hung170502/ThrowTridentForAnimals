@@ -917,7 +917,6 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 
 	local function createPaletteGrid(parent: Instance, palettes: { any }, order: number, onSelect: (number) -> (), showDivider: boolean?)
 		local safeOrder = toNum(order, 1)
-		local initPal = getPal()
 
 		local wrap = Instance.new("Frame")
 		wrap.LayoutOrder = safeOrder
@@ -971,17 +970,14 @@ function Rows.new(themeMod, state, onStyleDirty, iconsMod)
 			grad.Rotation = 135
 			grad.Parent = orb
 
-			local colorTag = mountIcon(orb, "ui_color", UDim2.fromOffset(14, 14), initPal.Text, "PaletteColorIcon", "ui_color")
-			if not colorTag then
-				local highlight = Instance.new("Frame")
-				highlight.Position = UDim2.new(0.2, 0, 0.18, 0)
-				highlight.Size = UDim2.fromOffset(7, 7)
-				highlight.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-				highlight.BackgroundTransparency = 0.25
-				highlight.BorderSizePixel = 0
-				highlight.Parent = orb
-				Instance.new("UICorner", highlight).CornerRadius = UDim.new(1, 0)
-			end
+			local highlight = Instance.new("Frame")
+			highlight.Position = UDim2.new(0.2, 0, 0.18, 0)
+			highlight.Size = UDim2.fromOffset(7, 7)
+			highlight.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+			highlight.BackgroundTransparency = 0.25
+			highlight.BorderSizePixel = 0
+			highlight.Parent = orb
+			Instance.new("UICorner", highlight).CornerRadius = UDim.new(1, 0)
 
 			local nameLbl = Instance.new("TextLabel")
 			nameLbl.Position = UDim2.new(0, 4, 1, -24)

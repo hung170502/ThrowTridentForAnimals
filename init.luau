@@ -82,20 +82,29 @@ local window = WindowMod.new(playerGui, state)
 local sidebar = SidebarMod.new(window.navScroll, window.contentScroll)
 
 -- Khởi tạo các trang
-local trainPage = sidebar.createRoutePage("Train")
+local homePage = sidebar.createRoutePage("Home")
+local stealPage = sidebar.createRoutePage("Steal")
+local farmPage = sidebar.createRoutePage("Farm")
+local eventsPage = sidebar.createRoutePage("Events")
+local playerPage = sidebar.createRoutePage("Player")
 local sysPage = sidebar.createRoutePage("System")
 local uiPage = sidebar.createRoutePage("UI")
 
--- Sidebar: tab cha + sub-tab zic-zac vòng tròn
-local trainBtn = sidebar.createMainNavItem("Train", "Train", "⚡", 1, false)
-local sysBtn = sidebar.createMainNavItem("System", "Hệ thống", "⚙", 2, true)
-local serverSubBtn = sidebar.createSubNavItem("Server", "Server", "System", 3, 12)
-local webhookSubBtn = sidebar.createSubNavItem("Webhook", "Webhook", "System", 4, 24)
-local optimizeSubBtn = sidebar.createSubNavItem("Optimize", "Tối ưu", "System", 5, 12)
-local uiSubBtn = sidebar.createSubNavItem("UI", "Giao diện", "System", 6, 24)
-local configSubBtn = sidebar.createSubNavItem("Config", "Cấu hình", "System", 7, 12)
+-- Sidebar: 6 tab chính + 5 sub-tab zic-zac dưới Hệ thống
+local homeBtn = sidebar.createMainNavItem("Home", "Nhà", "home", 1, false)
+local stealBtn = sidebar.createMainNavItem("Steal", "Trộm", "egg", 2, false)
+local farmBtn = sidebar.createMainNavItem("Farm", "Farm", "farm", 3, false)
+local eventsBtn = sidebar.createMainNavItem("Events", "Sự kiện", "event", 4, false)
+local playerBtn = sidebar.createMainNavItem("Player", "Người chơi", "player", 5, false)
+local sysBtn = sidebar.createMainNavItem("System", "Hệ thống", "system", 6, true)
 
-local trainRefs, uiRefs
+local serverSubBtn = sidebar.createSubNavItem("Server", "Server", "System", 7, 16)
+local webhookSubBtn = sidebar.createSubNavItem("Webhook", "Webhook", "System", 8, 28)
+local optimizeSubBtn = sidebar.createSubNavItem("Optimize", "Tối ưu", "System", 9, 16)
+local uiSubBtn = sidebar.createSubNavItem("UI", "Giao diện", "System", 10, 28)
+local configSubBtn = sidebar.createSubNavItem("Config", "Cấu hình", "System", 11, 16)
+
+local trainRefs, systemRefs, uiRefs
 
 local function applyAllStyles()
 	local pal = ThemeMod.getActivePalette(state)
@@ -106,17 +115,24 @@ local function applyAllStyles()
 	window.mainStroke.Color = pal.Line
 
 	window.sidebar.BackgroundColor3 = pal.BgSidebar
-	window.sidebar.BackgroundTransparency = math.clamp(transp + 0.02, 0, 0.6)
+	window.sidebar.BackgroundTransparency = math.clamp(transp + 0.01, 0, 0.6)
 	window.sideRightBorder.BackgroundColor3 = pal.Line
 
-	window.logoBadge.BackgroundColor3 = pal.ActiveTabBg
-	window.logoGlyph.TextColor3 = pal.OrbA
+	window.logoBadge.BackgroundColor3 = pal.OrbB
+	window.logoCutout.BackgroundColor3 = pal.BgSidebar
+	window.cutoutStroke.Color = pal.BgCard
+	window.logoGlyph.TextColor3 = pal.Text
 	window.brandTitle.TextColor3 = pal.Text
 	window.brandSub.TextColor3 = pal.Muted
 
 	window.searchWrap.BackgroundColor3 = pal.BgCard
 	window.searchStroke.Color = pal.Line
-	window.searchIcon.TextColor3 = pal.Muted
+	for _, s in ipairs(window.searchIconParts.strokes) do
+		s.Color = pal.Muted
+	end
+	for _, f in ipairs(window.searchIconParts.fills) do
+		f.BackgroundColor3 = pal.Muted
+	end
 	window.searchBox.TextColor3 = pal.Text
 	window.searchBox.PlaceholderColor3 = pal.Muted
 
@@ -130,31 +146,35 @@ local function applyAllStyles()
 	window.collapseBtn.BackgroundColor3 = pal.BgControl
 	window.collapseBtn.TextColor3 = pal.Text
 
+	local activeNav = sidebar.navButtons[sidebar.activeRoute]
+	local activeParentGroup = activeNav and activeNav.parentGroup or nil
+
 	for rId, item in pairs(sidebar.navButtons) do
 		local selected = (sidebar.activeRoute == rId)
 		if item.isSub then
 			item.ringOuter.BackgroundColor3 = pal.BgSidebar
-			item.ringStroke.Color = selected and pal.Text or pal.Line
-			item.ringStroke.Thickness = selected and 2 or 1.3
+			item.ringStroke.Color = selected and Color3.fromRGB(255, 255, 255) or pal.Line:Lerp(pal.Muted, 0.35)
+			item.ringStroke.Thickness = selected and 1.6 or 1.25
 			item.centerDot.Visible = true
-			item.centerDot.BackgroundColor3 = selected and pal.Text or pal.Muted
+			item.centerDot.BackgroundColor3 = selected and Color3.fromRGB(255, 255, 255) or pal.Muted:Lerp(pal.Text, 0.3)
 			item.centerDot.Size = selected and UDim2.fromOffset(6, 6) or UDim2.fromOffset(4, 4)
-			item.label.TextColor3 = selected and pal.Text or pal.Muted
-			item.label.Font = selected and Enum.Font.GothamMedium or Enum.Font.Gotham
+			item.label.TextColor3 = selected and pal.Text or pal.Muted:Lerp(pal.Text, 0.58)
+			item.label.Font = selected and Enum.Font.GothamBold or Enum.Font.GothamMedium
 		else
-			local groupActive = selected or (rId == "System" and sidebar.activeRoute == "UI")
-			item.button.BackgroundColor3 = selected and pal.ActiveTabBg or Color3.fromRGB(0, 0, 0)
-			item.button.BackgroundTransparency = selected and 0.05 or 1
-			item.bar.Visible = selected
-			item.bar.BackgroundColor3 = pal.Text
-			item.icon.TextColor3 = groupActive and pal.Text or pal.Muted
-			item.label.TextColor3 = groupActive and pal.Text or pal.Muted
-			item.label.Font = groupActive and Enum.Font.GothamMedium or Enum.Font.Gotham
+			local groupActive = selected or (activeParentGroup == rId)
+			item.button.BackgroundColor3 = groupActive and pal.ActiveTabBg or Color3.fromRGB(0, 0, 0)
+			item.button.BackgroundTransparency = groupActive and 0.04 or 1
+			item.bar.Visible = groupActive
+			item.bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+			local fg = groupActive and pal.Text or pal.Muted:Lerp(pal.Text, 0.55)
+			item.setIconColor(fg)
+			item.label.TextColor3 = fg
+			item.label.Font = Enum.Font.GothamMedium
 			item.arrow.TextColor3 = pal.Muted
 		end
 	end
 
-	sidebar.connectZigZagLines(pal.Line)
+	sidebar.connectZigZagLines(pal.Line:Lerp(pal.Muted, 0.2))
 
 	for _, hTag in ipairs(components.headerTags) do
 		hTag.TextColor3 = pal.Muted
@@ -175,6 +195,10 @@ local function applyAllStyles()
 		for _, infoCell in ipairs(trainRefs.infoCells) do
 			infoCell.TextColor3 = pal.Text
 		end
+	end
+
+	if systemRefs and systemRefs.applyTheme then
+		systemRefs.applyTheme()
 	end
 
 	for _, tItem in ipairs(components.toggleRegistry) do
@@ -218,11 +242,23 @@ local ctx = {
 	applyAllStyles = applyAllStyles,
 }
 
-trainRefs = TrainTab.build(trainPage, ctx)
-SystemTab.build(sysPage, ctx)
+local function buildInfoPage(page: Instance, idxTag: string, titleText: string, cardTitle: string, routeId: string)
+	components.createSectionHeader(page, idxTag, titleText, 1)
+	components.createSubGroupCard(page, cardTitle, 2, routeId)
+end
+
+buildInfoPage(homePage, "01", "NHÀ", "TỔNG QUAN", "Home")
+buildInfoPage(stealPage, "02", "TRỘM", "CHỨC NĂNG TRỘM", "Steal")
+trainRefs = TrainTab.build(farmPage, ctx)
+buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
+buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player")
+systemRefs = SystemTab.build(sysPage, ctx)
 uiRefs = UITab.build(uiPage, ctx)
 
 local function selectRoute(routeId: string)
+	if routeId == "Train" then
+		routeId = "Farm"
+	end
 	local pageKey = (routeId == "Server" or routeId == "Webhook" or routeId == "Optimize" or routeId == "Config") and "System" or routeId
 	sidebar.activeRoute = routeId
 	for k, page in pairs(sidebar.routePages) do
@@ -235,8 +271,20 @@ local function selectRoute(routeId: string)
 	applyAllStyles()
 end
 
-trainBtn.MouseButton1Click:Connect(function()
-	selectRoute("Train")
+homeBtn.MouseButton1Click:Connect(function()
+	selectRoute("Home")
+end)
+stealBtn.MouseButton1Click:Connect(function()
+	selectRoute("Steal")
+end)
+farmBtn.MouseButton1Click:Connect(function()
+	selectRoute("Farm")
+end)
+eventsBtn.MouseButton1Click:Connect(function()
+	selectRoute("Events")
+end)
+playerBtn.MouseButton1Click:Connect(function()
+	selectRoute("Player")
 end)
 sysBtn.MouseButton1Click:Connect(function()
 	selectRoute("System")
@@ -289,7 +337,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	end
 end)
 
-selectRoute("Train")
+selectRoute("Server")
 
 -- Real automation loops
 task.spawn(function()

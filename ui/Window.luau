@@ -27,73 +27,140 @@ function Window.new(playerGui, state)
 	uiScale.Scale = state.uiScale
 	uiScale.Parent = mainFrame
 
+	local SIDEBAR_WIDTH = 200
+
 	-- Left Sidebar
 	local sidebar = Instance.new("Frame")
-	sidebar.Size = UDim2.new(0, 192, 1, 0)
+	sidebar.Size = UDim2.new(0, SIDEBAR_WIDTH, 1, 0)
 	sidebar.BorderSizePixel = 0
+	sidebar.ClipsDescendants = true
 	sidebar.Parent = mainFrame
 	Instance.new("UICorner", sidebar).CornerRadius = UDim.new(0, 14)
+
+	-- Subtle cosmic star dots matching Divine sidebar background
+	local starCoords = {
+		{ 0.14, 0.16, 1.5, 0.45 },
+		{ 0.84, 0.11, 1.5, 0.50 },
+		{ 0.12, 0.25, 2.0, 0.35 },
+		{ 0.78, 0.34, 1.5, 0.40 },
+		{ 0.88, 0.48, 1.5, 0.45 },
+		{ 0.16, 0.62, 1.5, 0.40 },
+		{ 0.82, 0.76, 2.0, 0.38 },
+		{ 0.18, 0.84, 1.5, 0.45 },
+		{ 0.66, 0.89, 1.5, 0.40 },
+	}
+	for _, st in ipairs(starCoords) do
+		local dot = Instance.new("Frame")
+		dot.Size = UDim2.fromOffset(st[3], st[3])
+		dot.Position = UDim2.fromScale(st[1], st[2])
+		dot.BackgroundColor3 = Color3.fromRGB(220, 226, 255)
+		dot.BackgroundTransparency = st[4]
+		dot.BorderSizePixel = 0
+		dot.ZIndex = 1
+		dot.Parent = sidebar
+		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+	end
 
 	local sideRightBorder = Instance.new("Frame")
 	sideRightBorder.Size = UDim2.new(0, 1, 1, 0)
 	sideRightBorder.Position = UDim2.new(1, -1, 0, 0)
 	sideRightBorder.BorderSizePixel = 0
+	sideRightBorder.ZIndex = 3
 	sideRightBorder.Parent = sidebar
 
 	-- Brand Header
 	local brandBox = Instance.new("Frame")
-	brandBox.Size = UDim2.new(1, 0, 0, 58)
+	brandBox.Size = UDim2.new(1, 0, 0, 62)
 	brandBox.BackgroundTransparency = 1
+	brandBox.ZIndex = 3
 	brandBox.Parent = sidebar
 
+	-- Crescent moon + dark x badge logo (1:1 with reference)
 	local logoBadge = Instance.new("Frame")
-	logoBadge.Size = UDim2.fromOffset(30, 30)
-	logoBadge.Position = UDim2.fromOffset(14, 14)
+	logoBadge.Size = UDim2.fromOffset(34, 34)
+	logoBadge.Position = UDim2.fromOffset(14, 13)
+	logoBadge.BackgroundTransparency = 0.72
 	logoBadge.BorderSizePixel = 0
+	logoBadge.ZIndex = 3
 	logoBadge.Parent = brandBox
-	Instance.new("UICorner", logoBadge).CornerRadius = UDim.new(0, 8)
+	Instance.new("UICorner", logoBadge).CornerRadius = UDim.new(1, 0)
+
+	local logoMoon = Instance.new("Frame")
+	logoMoon.Size = UDim2.fromOffset(25, 25)
+	logoMoon.Position = UDim2.fromScale(0.5, 0.5)
+	logoMoon.AnchorPoint = Vector2.new(0.5, 0.5)
+	logoMoon.BackgroundColor3 = Color3.fromRGB(244, 246, 255)
+	logoMoon.BorderSizePixel = 0
+	logoMoon.ZIndex = 4
+	logoMoon.Parent = logoBadge
+	Instance.new("UICorner", logoMoon).CornerRadius = UDim.new(1, 0)
+
+	local moonGrad = Instance.new("UIGradient")
+	moonGrad.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(190, 198, 255))
+	moonGrad.Rotation = 135
+	moonGrad.Parent = logoMoon
+
+	local logoCutout = Instance.new("Frame")
+	logoCutout.Size = UDim2.fromOffset(15, 15)
+	logoCutout.Position = UDim2.fromOffset(11, -1)
+	logoCutout.BackgroundColor3 = Color3.fromRGB(12, 13, 24)
+	logoCutout.BorderSizePixel = 0
+	logoCutout.ZIndex = 5
+	logoCutout.Parent = logoMoon
+	Instance.new("UICorner", logoCutout).CornerRadius = UDim.new(1, 0)
+
+	local cutoutStroke = Instance.new("UIStroke")
+	cutoutStroke.Thickness = 1.2
+	cutoutStroke.Color = Color3.fromRGB(26, 28, 48)
+	cutoutStroke.Parent = logoCutout
 
 	local logoGlyph = Instance.new("TextLabel")
 	logoGlyph.Size = UDim2.fromScale(1, 1)
+	logoGlyph.Position = UDim2.fromOffset(0, -1)
 	logoGlyph.BackgroundTransparency = 1
 	logoGlyph.Font = Enum.Font.GothamBold
-	logoGlyph.TextSize = 15
-	logoGlyph.Text = "☾"
-	logoGlyph.Parent = logoBadge
+	logoGlyph.TextSize = 10
+	logoGlyph.Text = "×"
+	logoGlyph.TextColor3 = Color3.fromRGB(242, 244, 255)
+	logoGlyph.ZIndex = 6
+	logoGlyph.Parent = logoCutout
 
 	local brandTitle = Instance.new("TextLabel")
-	brandTitle.Size = UDim2.new(1, -54, 0, 20)
-	brandTitle.Position = UDim2.fromOffset(50, 11)
+	brandTitle.Size = UDim2.new(1, -58, 0, 22)
+	brandTitle.Position = UDim2.fromOffset(54, 10)
 	brandTitle.BackgroundTransparency = 1
 	brandTitle.Font = Enum.Font.GothamBold
-	brandTitle.TextSize = 14
+	brandTitle.TextSize = 19
 	brandTitle.TextXAlignment = Enum.TextXAlignment.Left
 	brandTitle.Text = "DIVINE"
+	brandTitle.ZIndex = 4
 	brandTitle.Parent = brandBox
 
 	local brandSub = Instance.new("TextLabel")
-	brandSub.Size = UDim2.new(1, -54, 0, 16)
-	brandSub.Position = UDim2.fromOffset(50, 30)
+	brandSub.Size = UDim2.new(1, -58, 0, 15)
+	brandSub.Position = UDim2.fromOffset(54, 33)
 	brandSub.BackgroundTransparency = 1
 	brandSub.Font = Enum.Font.Gotham
-	brandSub.TextSize = 11
+	brandSub.TextSize = 10.5
 	brandSub.TextXAlignment = Enum.TextXAlignment.Left
-	brandSub.Text = "Steal An Egg"
+	brandSub.Text = "Steal An Egg  v5.30"
+	brandSub.ZIndex = 4
 	brandSub.Parent = brandBox
 
 	-- Nav List
 	local navScroll = Instance.new("ScrollingFrame")
-	navScroll.Size = UDim2.new(1, 0, 1, -106)
-	navScroll.Position = UDim2.fromOffset(0, 60)
+	navScroll.Size = UDim2.new(1, 0, 1, -114)
+	navScroll.Position = UDim2.fromOffset(0, 64)
 	navScroll.CanvasSize = UDim2.fromScale(0, 0)
 	navScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	navScroll.ScrollBarThickness = 3
+	navScroll.ScrollBarThickness = 2
 	navScroll.BackgroundTransparency = 1
 	navScroll.BorderSizePixel = 0
+	navScroll.ZIndex = 3
 	navScroll.Parent = sidebar
 
 	local navLayout = Instance.new("UIListLayout")
-	navLayout.Padding = UDim.new(0, 4)
+	navLayout.Padding = UDim.new(0, 3)
 	navLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	navLayout.Parent = navScroll
 
@@ -104,41 +171,82 @@ function Window.new(playerGui, state)
 
 	-- Bottom Search Box
 	local searchWrap = Instance.new("Frame")
-	searchWrap.Size = UDim2.new(1, -20, 0, 34)
-	searchWrap.Position = UDim2.new(0, 10, 1, -44)
+	searchWrap.Size = UDim2.new(1, -24, 0, 33)
+	searchWrap.Position = UDim2.new(0, 12, 1, -45)
 	searchWrap.BorderSizePixel = 0
+	searchWrap.ZIndex = 3
 	searchWrap.Parent = sidebar
-	Instance.new("UICorner", searchWrap).CornerRadius = UDim.new(0, 8)
+	Instance.new("UICorner", searchWrap).CornerRadius = UDim.new(0, 9)
 
 	local searchStroke = Instance.new("UIStroke")
 	searchStroke.Thickness = 1
+	searchStroke.Transparency = 0.25
 	searchStroke.Parent = searchWrap
 
-	local searchIcon = Instance.new("TextLabel")
-	searchIcon.Size = UDim2.fromOffset(22, 22)
-	searchIcon.Position = UDim2.new(0, 6, 0.5, -11)
+	-- Vector magnifying glass + sparkle
+	local searchIcon = Instance.new("Frame")
+	searchIcon.Size = UDim2.fromOffset(18, 18)
+	searchIcon.Position = UDim2.new(0, 9, 0.5, -9)
 	searchIcon.BackgroundTransparency = 1
-	searchIcon.Font = Enum.Font.GothamBold
-	searchIcon.TextSize = 12
-	searchIcon.Text = "⌕"
+	searchIcon.ZIndex = 4
 	searchIcon.Parent = searchWrap
 
+	local searchLens = Instance.new("Frame")
+	searchLens.Size = UDim2.fromOffset(9, 9)
+	searchLens.Position = UDim2.fromOffset(3, 3)
+	searchLens.BackgroundTransparency = 1
+	searchLens.ZIndex = 4
+	searchLens.Parent = searchIcon
+	Instance.new("UICorner", searchLens).CornerRadius = UDim.new(1, 0)
+
+	local searchLensStroke = Instance.new("UIStroke")
+	searchLensStroke.Thickness = 1.4
+	searchLensStroke.Parent = searchLens
+
+	local searchHandle = Instance.new("Frame")
+	searchHandle.Size = UDim2.fromOffset(5, 1.5)
+	searchHandle.Position = UDim2.fromOffset(12.5, 12.5)
+	searchHandle.AnchorPoint = Vector2.new(0.5, 0.5)
+	searchHandle.Rotation = 45
+	searchHandle.BorderSizePixel = 0
+	searchHandle.ZIndex = 4
+	searchHandle.Parent = searchIcon
+	Instance.new("UICorner", searchHandle).CornerRadius = UDim.new(1, 0)
+
+	-- Tiny decorative 4-point sparkle near search icon (matches image)
+	local sparkleH = Instance.new("Frame")
+	sparkleH.Size = UDim2.fromOffset(5, 1)
+	sparkleH.Position = UDim2.fromOffset(0, -1)
+	sparkleH.BorderSizePixel = 0
+	sparkleH.BackgroundTransparency = 0.35
+	sparkleH.ZIndex = 4
+	sparkleH.Parent = searchWrap
+
+	local sparkleV = Instance.new("Frame")
+	sparkleV.Size = UDim2.fromOffset(1, 5)
+	sparkleV.Position = UDim2.fromOffset(2, -3)
+	sparkleV.BorderSizePixel = 0
+	sparkleV.BackgroundTransparency = 0.35
+	sparkleV.ZIndex = 4
+	sparkleV.Parent = searchWrap
+
 	local searchBox = Instance.new("TextBox")
-	searchBox.Size = UDim2.new(1, -34, 1, 0)
-	searchBox.Position = UDim2.fromOffset(28, 0)
+	searchBox.Size = UDim2.new(1, -36, 1, 0)
+	searchBox.Position = UDim2.fromOffset(32, 0)
 	searchBox.BackgroundTransparency = 1
 	searchBox.Font = Enum.Font.Gotham
-	searchBox.TextSize = 12
+	searchBox.TextSize = 11.5
 	searchBox.TextXAlignment = Enum.TextXAlignment.Left
 	searchBox.PlaceholderText = "Search features"
 	searchBox.Text = ""
 	searchBox.ClearTextOnFocus = false
+	searchBox.ZIndex = 4
 	searchBox.Parent = searchWrap
 
 	-- Right Panel
 	local rightPanel = Instance.new("Frame")
-	rightPanel.Size = UDim2.new(1, -192, 1, 0)
-	rightPanel.Position = UDim2.fromOffset(192, 0)
+	rightPanel.Size = UDim2.new(1, -SIDEBAR_WIDTH, 1, 0)
+	rightPanel.Position = UDim2.fromOffset(SIDEBAR_WIDTH, 0)
 	rightPanel.BackgroundTransparency = 1
 	rightPanel.Parent = mainFrame
 
@@ -238,8 +346,8 @@ function Window.new(playerGui, state)
 		state.minimized = not state.minimized
 		sidebar.Visible = not state.minimized
 		contentScroll.Visible = not state.minimized
-		rightPanel.Size = state.minimized and UDim2.fromScale(1, 1) or UDim2.new(1, -192, 1, 0)
-		rightPanel.Position = state.minimized and UDim2.fromOffset(0, 0) or UDim2.fromOffset(192, 0)
+		rightPanel.Size = state.minimized and UDim2.fromScale(1, 1) or UDim2.new(1, -SIDEBAR_WIDTH, 1, 0)
+		rightPanel.Position = state.minimized and UDim2.fromOffset(0, 0) or UDim2.fromOffset(SIDEBAR_WIDTH, 0)
 		mainFrame.Size = state.minimized and UDim2.fromOffset(420, 48) or UDim2.fromOffset(780, 480)
 		collapseBtn.Text = state.minimized and "+" or "-"
 	end)
@@ -252,6 +360,8 @@ function Window.new(playerGui, state)
 		sidebar = sidebar,
 		sideRightBorder = sideRightBorder,
 		logoBadge = logoBadge,
+		logoCutout = logoCutout,
+		cutoutStroke = cutoutStroke,
 		logoGlyph = logoGlyph,
 		brandTitle = brandTitle,
 		brandSub = brandSub,
@@ -259,6 +369,10 @@ function Window.new(playerGui, state)
 		searchWrap = searchWrap,
 		searchStroke = searchStroke,
 		searchIcon = searchIcon,
+		searchIconParts = {
+			strokes = { searchLensStroke },
+			fills = { searchHandle, sparkleH, sparkleV },
+		},
 		searchBox = searchBox,
 		topBar = topBar,
 		topDivider = topDivider,

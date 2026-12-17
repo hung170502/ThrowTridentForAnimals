@@ -349,157 +349,163 @@ local function __setUiVisible(visible: boolean)
 end
 
 local function applyAllStyles()
-	local pal = getTonedPalette(state, ThemeMod)
-	local opacity = tonumber(state and state.opacityPercent) or 100
-	local transp = math.clamp((100 - opacity) / 100, 0, 0.55)
+	local ok, err = pcall(function()
+		local pal = getTonedPalette(state, ThemeMod)
+		local opacity = tonumber(state and state.opacityPercent) or 100
+		local transp = math.clamp((100 - opacity) / 100, 0, 0.55)
 
-	if window and window.mainFrame then
-		window.mainFrame.BackgroundColor3 = pal.BgMain
-		window.mainFrame.BackgroundTransparency = transp
-		if window.mainStroke then
-			window.mainStroke.Color = pal.Line
-		end
-	end
-
-	if window and window.sidebar then
-		window.sidebar.BackgroundColor3 = pal.BgSidebar
-		window.sidebar.BackgroundTransparency = math.clamp(transp + 0.01, 0, 0.6)
-		if window.sideRightBorder then
-			window.sideRightBorder.BackgroundColor3 = pal.Line
-		end
-	end
-
-	if window and window.logoBadge then
-		window.logoBadge.BackgroundColor3 = pal.OrbB
-		if window.logoCutout then window.logoCutout.BackgroundColor3 = pal.BgSidebar end
-		if window.cutoutStroke then window.cutoutStroke.Color = pal.BgCard end
-		if window.logoGlyph then window.logoGlyph.TextColor3 = pal.Text end
-		if window.brandTitle then window.brandTitle.TextColor3 = pal.Text end
-		if window.brandSub then window.brandSub.TextColor3 = pal.Muted end
-	end
-
-	if window and window.searchWrap then
-		window.searchWrap.BackgroundColor3 = pal.BgCard
-		if window.searchStroke then window.searchStroke.Color = pal.Line end
-		if window.searchIconParts then
-			for _, s in ipairs(window.searchIconParts.strokes or {}) do
-				s.Color = pal.Muted
-			end
-			for _, f in ipairs(window.searchIconParts.fills or {}) do
-				f.BackgroundColor3 = pal.Muted
-			end
-		end
-		if window.searchBox then
-			window.searchBox.TextColor3 = pal.Text
-			window.searchBox.PlaceholderColor3 = pal.Muted
-		end
-	end
-
-	if window and window.topBar then
-		window.topBar.BackgroundTransparency = 1
-		if window.topDivider then window.topDivider.BackgroundColor3 = pal.Line end
-		if window.pageTitleLabel then window.pageTitleLabel.TextColor3 = pal.Text end
-		if window.statusPill then
-			window.statusPill.BackgroundColor3 = pal.BgCard
-			window.statusPill.TextColor3 = (state and state.autoTrainEnabled) and pal.Accent or pal.Muted
-		end
-		if window.collapseBtn then
-			window.collapseBtn.BackgroundColor3 = pal.BgControl
-			window.collapseBtn.TextColor3 = pal.Text
-		end
-	end
-
-	applyNavSelectionStyles(pal)
-
-	if sidebar and type(sidebar.connectZigZagLines) == "function" then
-		pcall(sidebar.connectZigZagLines, safeLerp(pal.Line, pal.Muted, 0.2))
-	end
-
-	if type(components) == "table" then
-		for _, hTag in ipairs(components.headerTags or {}) do
-			if hTag then hTag.TextColor3 = pal.Muted end
-		end
-		for _, hTitle in ipairs(components.headerTitles or {}) do
-			if hTitle then hTitle.TextColor3 = pal.Text end
-		end
-		for _, cardBundle in ipairs(components.cardBundles or {}) do
-			if type(cardBundle) == "table" then
-				if cardBundle.card then
-					cardBundle.card.BackgroundColor3 = pal.BgCard
-					cardBundle.card.BackgroundTransparency = math.clamp(transp + 0.03, 0, 0.6)
-				end
-				if cardBundle.stroke then cardBundle.stroke.Color = pal.Line end
-				if cardBundle.grip then cardBundle.grip.TextColor3 = pal.Muted end
-				if cardBundle.lbl then cardBundle.lbl.TextColor3 = pal.Text end
-				if cardBundle.div then cardBundle.div.BackgroundColor3 = pal.Line end
+		if window and window.mainFrame then
+			window.mainFrame.BackgroundColor3 = pal.BgMain
+			window.mainFrame.BackgroundTransparency = transp
+			if window.mainStroke then
+				window.mainStroke.Color = pal.Line
 			end
 		end
 
-		for _, tItem in ipairs(components.toggleRegistry or {}) do
-			if type(tItem) == "table" then
-				if tItem.label then tItem.label.TextColor3 = pal.Text end
-				if type(tItem.paint) == "function" then
-					pcall(tItem.paint, pal.Accent, pal.BgControl)
+		if window and window.sidebar then
+			window.sidebar.BackgroundColor3 = pal.BgSidebar
+			window.sidebar.BackgroundTransparency = math.clamp(transp + 0.01, 0, 0.6)
+			if window.sideRightBorder then
+				window.sideRightBorder.BackgroundColor3 = pal.Line
+			end
+		end
+
+		if window and window.logoBadge then
+			window.logoBadge.BackgroundColor3 = pal.OrbB
+			if window.logoCutout then window.logoCutout.BackgroundColor3 = pal.BgSidebar end
+			if window.cutoutStroke then window.cutoutStroke.Color = pal.BgCard end
+			if window.logoGlyph then window.logoGlyph.TextColor3 = pal.Text end
+			if window.brandTitle then window.brandTitle.TextColor3 = pal.Text end
+			if window.brandSub then window.brandSub.TextColor3 = pal.Muted end
+		end
+
+		if window and window.searchWrap then
+			window.searchWrap.BackgroundColor3 = pal.BgCard
+			if window.searchStroke then window.searchStroke.Color = pal.Line end
+			if window.searchIconParts then
+				for _, s in ipairs(window.searchIconParts.strokes or {}) do
+					s.Color = pal.Muted
+				end
+				for _, f in ipairs(window.searchIconParts.fills or {}) do
+					f.BackgroundColor3 = pal.Muted
+				end
+			end
+			if window.searchBox then
+				window.searchBox.TextColor3 = pal.Text
+				window.searchBox.PlaceholderColor3 = pal.Muted
+			end
+		end
+
+		if window and window.topBar then
+			window.topBar.BackgroundTransparency = 1
+			if window.topDivider then window.topDivider.BackgroundColor3 = pal.Line end
+			if window.pageTitleLabel then window.pageTitleLabel.TextColor3 = pal.Text end
+			if window.statusPill then
+				window.statusPill.BackgroundColor3 = pal.BgCard
+				window.statusPill.TextColor3 = (state and state.autoTrainEnabled) and pal.Accent or pal.Muted
+			end
+			if window.collapseBtn then
+				window.collapseBtn.BackgroundColor3 = pal.BgControl
+				window.collapseBtn.TextColor3 = pal.Text
+			end
+		end
+
+		applyNavSelectionStyles(pal)
+
+		if sidebar and type(sidebar.connectZigZagLines) == "function" then
+			pcall(sidebar.connectZigZagLines, safeLerp(pal.Line, pal.Muted, 0.2))
+		end
+
+		if type(components) == "table" then
+			for _, hTag in ipairs(components.headerTags or {}) do
+				if hTag then hTag.TextColor3 = pal.Muted end
+			end
+			for _, hTitle in ipairs(components.headerTitles or {}) do
+				if hTitle then hTitle.TextColor3 = pal.Text end
+			end
+			for _, cardBundle in ipairs(components.cardBundles or {}) do
+				if type(cardBundle) == "table" then
+					if cardBundle.card then
+						cardBundle.card.BackgroundColor3 = pal.BgCard
+						cardBundle.card.BackgroundTransparency = math.clamp(transp + 0.03, 0, 0.6)
+					end
+					if cardBundle.stroke then cardBundle.stroke.Color = pal.Line end
+					if cardBundle.grip then cardBundle.grip.TextColor3 = pal.Muted end
+					if cardBundle.lbl then cardBundle.lbl.TextColor3 = pal.Text end
+					if cardBundle.div then cardBundle.div.BackgroundColor3 = pal.Line end
+				end
+			end
+
+			for _, tItem in ipairs(components.toggleRegistry or {}) do
+				if type(tItem) == "table" then
+					if tItem.label then tItem.label.TextColor3 = pal.Text end
+					if type(tItem.paint) == "function" then
+						pcall(tItem.paint, pal.Accent, pal.BgControl)
+					end
+				end
+			end
+
+			for _, sItem in ipairs(components.sliderRegistry or {}) do
+				if type(sItem) == "table" then
+					if sItem.label then sItem.label.TextColor3 = pal.Text end
+					if sItem.track then sItem.track.BackgroundColor3 = pal.BgControl end
+					if sItem.fill then sItem.fill.BackgroundColor3 = pal.Accent end
+					if sItem.valBox then
+						sItem.valBox.BackgroundColor3 = pal.BgControl
+						sItem.valBox.TextColor3 = pal.Text
+					end
+					if sItem.valStroke then sItem.valStroke.Color = pal.Line end
+				end
+			end
+
+			for _, kItem in ipairs(components.keybindRegistry or {}) do
+				if type(kItem) == "table" then
+					if kItem.label then kItem.label.TextColor3 = pal.Text end
+					if kItem.btn then
+						kItem.btn.BackgroundColor3 = pal.BgControl
+						kItem.btn.TextColor3 = pal.Text
+					end
+					if kItem.stroke then kItem.stroke.Color = pal.Line end
 				end
 			end
 		end
 
-		for _, sItem in ipairs(components.sliderRegistry or {}) do
-			if type(sItem) == "table" then
-				if sItem.label then sItem.label.TextColor3 = pal.Text end
-				if sItem.track then sItem.track.BackgroundColor3 = pal.BgControl end
-				if sItem.fill then sItem.fill.BackgroundColor3 = pal.Accent end
-				if sItem.valBox then
-					sItem.valBox.BackgroundColor3 = pal.BgControl
-					sItem.valBox.TextColor3 = pal.Text
-				end
-				if sItem.valStroke then sItem.valStroke.Color = pal.Line end
+		if trainRefs and type(trainRefs.infoCells) == "table" then
+			for _, infoCell in ipairs(trainRefs.infoCells) do
+				if infoCell then infoCell.TextColor3 = pal.Text end
 			end
 		end
 
-		for _, kItem in ipairs(components.keybindRegistry or {}) do
-			if type(kItem) == "table" then
-				if kItem.label then kItem.label.TextColor3 = pal.Text end
-				if kItem.btn then
-					kItem.btn.BackgroundColor3 = pal.BgControl
-					kItem.btn.TextColor3 = pal.Text
-				end
-				if kItem.stroke then kItem.stroke.Color = pal.Line end
-			end
+		if playerRefs and type(playerRefs.applyTheme) == "function" then
+			pcall(playerRefs.applyTheme)
 		end
-	end
 
-	if trainRefs and type(trainRefs.infoCells) == "table" then
-		for _, infoCell in ipairs(trainRefs.infoCells) do
-			if infoCell then infoCell.TextColor3 = pal.Text end
+		if systemRefs and type(systemRefs.applyTheme) == "function" then
+			pcall(systemRefs.applyTheme)
 		end
-	end
 
-	if playerRefs and type(playerRefs.applyTheme) == "function" then
-		pcall(playerRefs.applyTheme)
-	end
-
-	if systemRefs and type(systemRefs.applyTheme) == "function" then
-		pcall(systemRefs.applyTheme)
-	end
-
-	if uiRefs and type(uiRefs.swatchCards) == "table" then
-		for _, sw in ipairs(uiRefs.swatchCards) do
-			if type(sw) == "table" then
-				local chosen = (sw.index == (state and state.paletteIndex))
-				if sw.btn then
-					sw.btn.BackgroundColor3 = pal.BgCard
-					sw.btn.BackgroundTransparency = math.clamp(transp + 0.02, 0, 0.58)
-				end
-				if sw.stroke then
-					sw.stroke.Color = chosen and pal.Text or pal.Line
-					sw.stroke.Thickness = chosen and 1.6 or 1
-				end
-				if sw.label then
-					sw.label.TextColor3 = chosen and pal.Text or pal.Muted
+		if uiRefs and type(uiRefs.swatchCards) == "table" then
+			for _, sw in ipairs(uiRefs.swatchCards) do
+				if type(sw) == "table" then
+					local chosen = (sw.index == (state and state.paletteIndex))
+					if sw.btn then
+						sw.btn.BackgroundColor3 = pal.BgCard
+						sw.btn.BackgroundTransparency = math.clamp(transp + 0.02, 0, 0.58)
+					end
+					if sw.stroke then
+						sw.stroke.Color = chosen and pal.Text or pal.Line
+						sw.stroke.Thickness = chosen and 1.6 or 1
+					end
+					if sw.label then
+						sw.label.TextColor3 = chosen and pal.Text or pal.Muted
+					end
 				end
 			end
 		end
+	end)
+
+	if not ok then
+		warn("[DivineHub] applyAllStyles caught error:", tostring(err))
 	end
 end
 

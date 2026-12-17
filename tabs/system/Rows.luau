@@ -45,12 +45,37 @@ local function resolveIconsModule(iconsMod: any)
 		return iconsMod
 	end
 
-	local scriptAncestor = script.Parent
-	for _ = 1, 5 do
-		if not scriptAncestor then
+	-- Thử lấy từ shared / getgenv nếu loader có gắn sẵn
+	local okEnv, env = pcall(getgenv)
+	if okEnv and type(env) == "table" then
+		local sharedHub = env.DivineHub or env.DivineHubShared
+		if type(sharedHub) == "table" then
+			if type(sharedHub.Icons) == "table" and type(sharedHub.Icons.create) == "function" then
+				return sharedHub.Icons
+			end
+			if type(sharedHub.assets) == "table"
+				and type(sharedHub.assets.Icons) == "table"
+				and type(sharedHub.assets.Icons.create) == "function"
+			then
+				return sharedHub.assets.Icons
+			end
+		end
+	end
+
+	-- Leo cây Instance an toàn (dừng ngay khi gặp nil)
+	local okScript, cur = pcall(function()
+		return script and script.Parent or nil
+	end)
+	if not okScript then
+		return nil
+	end
+
+	for _ = 1, 6 do
+		if typeof(cur) ~= "Instance" then
 			break
 		end
-		local assetsFolder = scriptAncestor:FindFirstChild("assets")
+
+		local assetsFolder = cur:FindFirstChild("assets")
 		local candidate = assetsFolder and assetsFolder:FindFirstChild("Icons")
 		if candidate and candidate:IsA("ModuleScript") then
 			local ok, mod = pcall(require, candidate)
@@ -58,7 +83,14 @@ local function resolveIconsModule(iconsMod: any)
 				return mod
 			end
 		end
-		scriptAncestor = scriptAncestor.Parent
+
+		local okParent, nextParent = pcall(function()
+			return cur.Parent
+		end)
+		if not okParent or typeof(nextParent) ~= "Instance" then
+			break
+		end
+		cur = nextParent
 	end
 
 	return nil

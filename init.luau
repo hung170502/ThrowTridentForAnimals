@@ -196,15 +196,15 @@ local function adjustTone(col: Color3, tone: number, surfaceFactor: number?): Co
         local amt = (-t) * factor
         return Color3.fromHSV(
             h,
-            math.clamp(s + amt * 0.14, 0, 1),
-            math.clamp(v * (1 - amt * 0.28), 0.12, 1)
+            math.clamp(s + amt * 0.16, 0, 1),
+            math.clamp(v * (1 - amt * 0.35), 0.10, 1)
         )
     else
         local amt = t * factor
         return Color3.fromHSV(
             h,
-            math.clamp(s * (1 - amt * 0.22), 0.12, 1),
-            math.clamp(v + (1 - v) * (amt * 0.28), 0, 0.92)
+            math.clamp(s * (1 - amt * 0.18), 0.14, 1),
+            math.clamp(v + (1 - v) * (amt * 0.42), 0, 0.90)
         )
     end
 end
@@ -218,11 +218,11 @@ local function getTonedPalette(state, ThemeMod)
 
     local out = table.clone(base)
     if out.Accent then out.Accent = adjustTone(out.Accent, tone, 1.0) end
-    if out.BgMain then out.BgMain = adjustTone(out.BgMain, tone, 0.35) end
-    if out.BgSidebar then out.BgSidebar = adjustTone(out.BgSidebar, tone, 0.35) end
-    if out.BgCard then out.BgCard = adjustTone(out.BgCard, tone, 0.4) end
-    if out.BgControl then out.BgControl = adjustTone(out.BgControl, tone, 0.45) end
-    if out.Line then out.Line = adjustTone(out.Line, tone, 0.4) end
+    if out.BgMain then out.BgMain = adjustTone(out.BgMain, tone, 0.75) end
+    if out.BgSidebar then out.BgSidebar = adjustTone(out.BgSidebar, tone, 0.75) end
+    if out.BgCard then out.BgCard = adjustTone(out.BgCard, tone, 0.75) end
+    if out.BgControl then out.BgControl = adjustTone(out.BgControl, tone, 0.75) end
+    if out.Line then out.Line = adjustTone(out.Line, tone, 0.65) end
     return out
 end
 

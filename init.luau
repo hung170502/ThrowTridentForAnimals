@@ -210,7 +210,7 @@ local function adjustTone(col: Color3, tone: number, surfaceFactor: number?): Co
 end
 
 local function getTonedPalette(state, ThemeMod)
-    local base = getTonedPalette(state, ThemeMod)
+    local base = ThemeMod.getActivePalette(state)
     local tone = tonumber(state.hueTone) or 0
     if tone == 0 or type(base) ~= "table" then
         return base

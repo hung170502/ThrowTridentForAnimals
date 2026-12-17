@@ -94,7 +94,6 @@ local components = ComponentsMod.new(function()
 	return getTonedPalette(state, ThemeMod)
 end)
 local window = WindowMod.new(playerGui, state)
-__setUiVisible(false)
 local sidebar = SidebarMod.new(window.navScroll, window.contentScroll)
 
 -- Khởi tạo các trang
@@ -235,14 +234,15 @@ end
 
 local function __setUiVisible(visible: boolean)
     pcall(function()
-        if window then
-            if window.mainFrame then
-                window.mainFrame.Visible = visible
+        local w = rawget(_G, "window") or window
+        if type(w) == "table" then
+            if typeof(w.mainFrame) == "Instance" then
+                w.mainFrame.Visible = visible
             end
-            if window.screenGui then
-                window.screenGui.Enabled = visible
-            elseif window.mainFrame then
-                local sg = window.mainFrame:FindFirstAncestorOfClass("ScreenGui")
+            if typeof(w.screenGui) == "Instance" then
+                w.screenGui.Enabled = visible
+            elseif typeof(w.mainFrame) == "Instance" then
+                local sg = w.mainFrame:FindFirstAncestorOfClass("ScreenGui")
                 if sg then
                     sg.Enabled = visible
                 end
@@ -359,6 +359,7 @@ local ctx = {
 	applyAllStyles = applyAllStyles,
 	loadModule = loadModule,
 }
+__setUiVisible(false)
 
 local function buildInfoPage(page: Instance, idxTag: string, titleText: string, cardTitle: string, routeId: string)
 	components.createSectionHeader(page, idxTag, titleText, 1)

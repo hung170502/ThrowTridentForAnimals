@@ -87,14 +87,37 @@ local TrainTab = loadModule("tabs/TrainTab.luau")
 local SystemTab = loadModule("tabs/SystemTab.luau")
 local UITab = loadModule("tabs/UITab.luau")
 
+local function __safeWindowNew(pg, st)
+    local mod = WindowMod or rawget(_G, "WindowMod")
+    if type(mod) == "table" and type(mod.new) == "function" then
+        return mod.new(pg, st)
+    end
+    return { mainFrame = nil, navScroll = nil, contentScroll = nil }
+end
+
+local function __safeSidebarNew(navScroll, contentScroll)
+    local mod = SidebarMod or rawget(_G, "SidebarMod")
+    if type(mod) == "table" and type(mod.new) == "function" then
+        return mod.new(navScroll, contentScroll)
+    end
+    return {
+        createRoutePage = function()
+            local f = Instance.new("Frame")
+            f.BackgroundTransparency = 1
+            f.Size = UDim2.fromScale(1, 1)
+            return f
+        end,
+        connectZigZagLines = function() end,
+    }
+end
 local state = StateMod.state
 local _, _, applyDimGame = ThemeMod.createDimOverlay(playerGui, state)
 local automation = AutomationMod.new(localPlayer, playerGui, remotes)
 local components = ComponentsMod.new(function()
 	return getTonedPalette(state, ThemeMod)
 end)
-local window = WindowMod.new(playerGui, state)
-local sidebar = SidebarMod.new(window.navScroll, window.contentScroll)
+local window = __safeWindowNew(playerGui, state)
+local sidebar = __safeSidebarNew(window.navScroll, window.contentScroll)
 
 -- Khởi tạo các trang
 local homePage = sidebar.createRoutePage("Home")

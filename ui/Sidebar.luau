@@ -1,4 +1,6 @@
 -- DivineHub/ui/Sidebar.luau
+local RunService = game:GetService("RunService")
+
 local Sidebar = {}
 
 function Sidebar.new(navScroll, contentScroll)
@@ -8,6 +10,7 @@ function Sidebar.new(navScroll, contentScroll)
 		navButtons = {},
 		subTabRows = {},
 		zigZagNodes = {},
+		connectToken = 0,
 	}
 
 	local function clearConnectors()
@@ -19,18 +22,23 @@ function Sidebar.new(navScroll, contentScroll)
 	end
 
 	function self.connectZigZagLines(lineCol: Color3)
+		self.connectToken += 1
+		local token = self.connectToken
 		clearConnectors()
 
-		task.defer(function()
+		task.spawn(function()
+			RunService.Heartbeat:Wait()
+			if token ~= self.connectToken then
+				return
+			end
 			clearConnectors()
 
 			local visibleItems = {}
 			for _, entry in ipairs(self.subTabRows) do
 				local row = entry.row
 				local nav = self.navButtons[entry.routeId]
-				if row and row.Visible and nav and nav.ringOuter then
+				if row and row.Visible and nav and nav.ringOuter and nav.ringOuter.Visible then
 					table.insert(visibleItems, {
-						row = row,
 						node = nav.ringOuter,
 						order = row.LayoutOrder,
 					})
@@ -45,13 +53,14 @@ function Sidebar.new(navScroll, contentScroll)
 				return
 			end
 
+			local navAbsPos = navScroll.AbsolutePosition
+			local canvasOffsetY = navScroll.CanvasPosition.Y
+
 			local centers = {}
 			for _, item in ipairs(visibleItems) do
-				local node = item.node
-				local row = item.row
-				local cx = node.Position.X.Offset + (node.Size.X.Offset * 0.5)
-				-- Trong Roblox GuiObject, AbsolutePosition đã tính sẵn offset của CanvasPosition
-				local cy = (row.AbsolutePosition.Y - navScroll.AbsolutePosition.Y) + (row.AbsoluteSize.Y * 0.5)
+				local n = item.node
+				local cx = (n.AbsolutePosition.X - navAbsPos.X) + (n.AbsoluteSize.X * 0.5)
+				local cy = (n.AbsolutePosition.Y - navAbsPos.Y) + canvasOffsetY + (n.AbsoluteSize.Y * 0.5)
 				table.insert(centers, { x = cx, y = cy })
 			end
 
@@ -62,18 +71,18 @@ function Sidebar.new(navScroll, contentScroll)
 				local dx = bx - ax
 				local dy = by - ay
 				local dist = math.sqrt(dx * dx + dy * dy)
-				if dist > 1 then
+				if dist > 2 then
 					local deg = math.deg(math.atan2(dy, dx))
 
 					local seg = Instance.new("Frame")
 					seg:SetAttribute("ZigZagConnector", true)
-					seg.Name = "ZigZagSeg_" .. tostring(i)
+					seg.Name = "ZigZagLine_" .. tostring(i)
 					seg.Size = UDim2.fromOffset(dist, 1.5)
 					seg.Position = UDim2.fromOffset((ax + bx) * 0.5, (ay + by) * 0.5)
 					seg.AnchorPoint = Vector2.new(0.5, 0.5)
 					seg.Rotation = deg
 					seg.BackgroundColor3 = lineCol
-					seg.BackgroundTransparency = 0.2
+					seg.BackgroundTransparency = 0.25
 					seg.BorderSizePixel = 0
 					seg.ZIndex = 2
 					seg.Parent = navScroll

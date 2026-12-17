@@ -46,7 +46,71 @@ function Components.new(getActivePalette)
 		return hdr, tagLbl, titleLbl
 	end
 
-	function self.createSubGroupCard(parent: Instance, subTitle: string, order: number, routeId: string)
+	local function buildSubGroupIcon(parent: Instance, iconKind: string?): GuiObject?
+    if iconKind ~= "sliders" and iconKind ~= "palette" then
+        return nil
+    end
+
+    local badge = Instance.new("Frame")
+    badge.Size = UDim2.fromOffset(20, 20)
+    badge.Position = UDim2.fromOffset(0, 0)
+    badge.BackgroundTransparency = 1
+    badge.BorderSizePixel = 0
+    badge.Parent = parent
+
+    if iconKind == "sliders" then
+        local xs = { 4, 10, 16 }
+        local knobYs = { 6, 12, 8 }
+        for i = 1, 3 do
+            local x = xs[i]
+            local ky = knobYs[i]
+
+            local topBar = Instance.new("Frame")
+            topBar.Size = UDim2.fromOffset(2, math.max(1, ky - 3))
+            topBar.Position = UDim2.fromOffset(x, 2)
+            topBar.BorderSizePixel = 0
+            topBar.Parent = badge
+
+            local botBar = Instance.new("Frame")
+            botBar.Size = UDim2.fromOffset(2, math.max(1, 18 - (ky + 3)))
+            botBar.Position = UDim2.fromOffset(x, ky + 3)
+            botBar.BorderSizePixel = 0
+            botBar.Parent = badge
+
+            local knob = Instance.new("Frame")
+            knob.Size = UDim2.fromOffset(6, 6)
+            knob.Position = UDim2.fromOffset(x - 2, ky - 2)
+            knob.BorderSizePixel = 0
+            knob.Parent = badge
+            Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+        end
+    elseif iconKind == "palette" then
+        local disc = Instance.new("Frame")
+        disc.Size = UDim2.fromOffset(16, 16)
+        disc.Position = UDim2.fromOffset(2, 2)
+        disc.BorderSizePixel = 0
+        disc.Parent = badge
+        Instance.new("UICorner", disc).CornerRadius = UDim.new(1, 0)
+
+        local dots = {
+            { 5, 5 },
+            { 11, 5 },
+            { 5, 11 },
+        }
+        for _, pt in ipairs(dots) do
+            local dot = Instance.new("Frame")
+            dot.Size = UDim2.fromOffset(3, 3)
+            dot.Position = UDim2.fromOffset(pt[1], pt[2])
+            dot.BorderSizePixel = 0
+            dot.Parent = disc
+            Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+        end
+    end
+
+    return badge
+end
+
+\tfunction self.createSubGroupCard(parent: Instance, subTitle: string, order: number, routeId: string, iconKind: string?)
 		local card = Instance.new("Frame")
 		card.LayoutOrder = order
 		card.Size = UDim2.new(1, 0, 0, 0)

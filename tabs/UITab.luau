@@ -10,7 +10,7 @@ function UITab.build(parentPage, ctx)
 	local applyAllStyles = ctx.applyAllStyles
 
 	comp.createSectionHeader(parentPage, "04", "GIAO DIỆN", 1)
-	local uiCard = comp.createSubGroupCard(parentPage, "GIAO DIỆN", 2, "UI")
+	local uiCard = comp.createSubGroupCard(parentPage, "GIAO DIỆN", 2, "UI", "sliders")
 
 	comp.createRowSlider(uiCard, "Tỉ lệ UI", 75, 125, math.floor(state.uiScale * 100), "%", 2, "UI", function(pct)
 		state.uiScale = pct / 100
@@ -36,12 +36,13 @@ function UITab.build(parentPage, ctx)
 		applyDimGame()
 	end)
 
-	comp.createSectionHeader(parentPage, "✦", "GIAO DIỆN MÀU", 3)
+	local colorCard = comp.createSubGroupCard(parentPage, "GIAO DIỆN MÀU", 3, "UI", "palette")
+      colorGridFrame.Parent = colorCard
 	local colorGridFrame = Instance.new("Frame")
 	colorGridFrame.LayoutOrder = 4
 	colorGridFrame.Size = UDim2.new(1, 0, 0, 196)
 	colorGridFrame.BackgroundTransparency = 1
-	colorGridFrame.Parent = parentPage
+	-- parent set to colorCard
 
 	local gridLayout = Instance.new("UIGridLayout")
 	gridLayout.CellSize = UDim2.new(0.25, -9, 0, 90)

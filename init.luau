@@ -94,6 +94,7 @@ local components = ComponentsMod.new(function()
 	return getTonedPalette(state, ThemeMod)
 end)
 local window = WindowMod.new(playerGui, state)
+__setUiVisible(false)
 local sidebar = SidebarMod.new(window.navScroll, window.contentScroll)
 
 -- Khởi tạo các trang
@@ -232,6 +233,23 @@ local function getTonedPalette(state, themeModule)
     return out
 end
 
+local function __setUiVisible(visible: boolean)
+    pcall(function()
+        if window then
+            if window.mainFrame then
+                window.mainFrame.Visible = visible
+            end
+            if window.screenGui then
+                window.screenGui.Enabled = visible
+            elseif window.mainFrame then
+                local sg = window.mainFrame:FindFirstAncestorOfClass("ScreenGui")
+                if sg then
+                    sg.Enabled = visible
+                end
+            end
+        end
+    end)
+end
 local function applyAllStyles()
 	local pal = getTonedPalette(state, ThemeMod)
 	local transp = math.clamp((100 - state.opacityPercent) / 100, 0, 0.55)
@@ -355,6 +373,8 @@ buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "
 systemRefs = SystemTab.build(sysPage, ctx)
 uiRefs = UITab.build(uiPage, ctx)
 
+applyAllStyles()
+__setUiVisible(true)
 local function scrollToSystemSection(targetKey: string)
 	isProgrammaticScroll = true
 	task.defer(function()

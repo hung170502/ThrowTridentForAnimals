@@ -24,7 +24,7 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 		state.paletteIndex = 1
 		state.uiScalePercent = 100
 		state.opacityPercent = 96
-		state.hueTone = 40
+		state.hueTone = 50
 		state.dimGamePercent = 55
 		if ctx.window and ctx.window.mainFrame then
 			local sc = ctx.window.mainFrame:FindFirstChildOfClass("UIScale")

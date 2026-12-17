@@ -110,7 +110,7 @@ function Components.new(getActivePalette)
     return badge
 end
 
-\tfunction self.createSubGroupCard(parent: Instance, subTitle: string, order: number, routeId: string, iconKind: string?)
+	function self.createSubGroupCard(parent: Instance, subTitle: string, order: number, routeId: string, iconKind: string?)
 		local card = Instance.new("Frame")
 		card.LayoutOrder = order
 		card.Size = UDim2.new(1, 0, 0, 0)

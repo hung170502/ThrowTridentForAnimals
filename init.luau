@@ -14,22 +14,52 @@ for _, name in ipairs({ "DivineStyleHubUI", "DivineGameDimOverlay" }) do
 	end
 end
 
--- Module loader tương thích Roblox Executor (loadfile/readfile)
+-- Module loader: ưu tiên tải từ GitHub Raw của repo hung170502/ThrowTridentForAnimals, có dự phòng local
+local BASE_URL = "https://raw.githubusercontent.com/hung170502/ThrowTridentForAnimals/main/"
 local BASE_PATH = "DivineHub/"
+local moduleCache = {}
+
 local function loadModule(relPath: string)
-	local fullPath = BASE_PATH .. relPath
-	if typeof(loadfile) == "function" then
-		local fn, err = loadfile(fullPath)
-		assert(fn, "Không thể load module " .. fullPath .. ": " .. tostring(err))
-		return fn()
-	elseif typeof(readfile) == "function" and typeof(loadstring) == "function" then
-		local src = readfile(fullPath)
-		local fn, err = loadstring(src, fullPath)
-		assert(fn, "Lỗi biên dịch " .. fullPath .. ": " .. tostring(err))
-		return fn()
-	else
-		error("Executor không hỗ trợ loadfile/readfile. Hãy dùng bản DivineHub.bundled.luau")
+	if moduleCache[relPath] ~= nil then
+		return moduleCache[relPath]
 	end
+
+	local src: string?
+	local chunkName = "@" .. relPath
+
+	if typeof(game.HttpGet) == "function" or pcall(function() return game:HttpGet(BASE_URL .. relPath) end) then
+		local okHttp, body = pcall(function()
+			return game:HttpGet(BASE_URL .. relPath .. "?t=" .. tostring(os.clock()))
+		end)
+		if okHttp and type(body) == "string" and #body > 0 then
+			src = body
+		end
+	end
+
+	if not src then
+		local fullPath = BASE_PATH .. relPath
+		if typeof(loadfile) == "function" then
+			local fn, err = loadfile(fullPath)
+			assert(fn, "Không thể load module " .. fullPath .. ": " .. tostring(err))
+			local loaded = fn()
+			moduleCache[relPath] = loaded
+			return loaded
+		elseif typeof(readfile) == "function" then
+			local okRead, diskSrc = pcall(readfile, fullPath)
+			assert(okRead and type(diskSrc) == "string", "Không đọc được file local " .. fullPath)
+			src = diskSrc
+			chunkName = fullPath
+		else
+			error("Không tải được từ GitHub và executor không hỗ trợ loadfile/readfile cho: " .. relPath)
+		end
+	end
+
+	local fn, compileErr = loadstring(src, chunkName)
+	assert(fn, "Lỗi biên dịch " .. relPath .. ": " .. tostring(compileErr))
+
+	local loaded = fn()
+	moduleCache[relPath] = loaded
+	return loaded
 end
 
 local StateMod = loadModule("core/State.luau")

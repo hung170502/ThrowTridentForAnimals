@@ -81,8 +81,8 @@ function Sidebar.new(navScroll, contentScroll)
 				table.insert(points, { x = cx, y = cy })
 			end
 
-			local circleRadius = 6 -- 12x12 ringOuter => bán kính 6px
-			local edgeGap = 1 -- chừa 1px sát mép ngoài vòng tròn
+			local circleRadius = 7 -- tính cả độ dày viền ngoài của vòng tròn
+			local edgeGap = 2 -- khoảng hở sạch sát mép vòng tròn
 
 			for i = 1, #points - 1 do
 				local ax, ay = points[i].x, points[i].y

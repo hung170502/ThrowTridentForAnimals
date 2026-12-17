@@ -81,6 +81,9 @@ function Sidebar.new(navScroll, contentScroll)
 				table.insert(points, { x = cx, y = cy })
 			end
 
+			local circleRadius = 6 -- 12x12 ringOuter => bán kính 6px
+			local edgeGap = 1 -- chừa 1px sát mép ngoài vòng tròn
+
 			for i = 1, #points - 1 do
 				local ax, ay = points[i].x, points[i].y
 				local bx, by = points[i + 1].x, points[i + 1].y
@@ -88,17 +91,20 @@ function Sidebar.new(navScroll, contentScroll)
 				local dx = bx - ax
 				local dy = by - ay
 				local dist = math.sqrt(dx * dx + dy * dy)
-				if dist > 2 then
+				local trim = circleRadius + edgeGap
+				local segLen = dist - (trim * 2)
+
+				if segLen > 2 then
 					local deg = math.deg(math.atan2(dy, dx))
 
 					local seg = Instance.new("Frame")
 					seg.Name = "Seg_" .. tostring(i)
-					seg.Size = UDim2.fromOffset(dist, 1.5)
+					seg.Size = UDim2.fromOffset(segLen, 1.5)
 					seg.Position = UDim2.fromOffset((ax + bx) * 0.5, (ay + by) * 0.5)
 					seg.AnchorPoint = Vector2.new(0.5, 0.5)
 					seg.Rotation = deg
 					seg.BackgroundColor3 = lineCol
-					seg.BackgroundTransparency = 0.2
+					seg.BackgroundTransparency = 0.25
 					seg.BorderSizePixel = 0
 					seg.ZIndex = overlay.ZIndex + 1
 					seg.Parent = overlay

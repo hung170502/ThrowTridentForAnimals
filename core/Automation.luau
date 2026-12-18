@@ -4,6 +4,16 @@ local Automation = {}
 local DEFAULT_BASE_POS = Vector3.new(-66, 2.7890734672546387, 1.5)
 local DEFAULT_THROW_POS = Vector3.new(-66.0, 2.5, 10.0)
 
+local THROW_SPOT_NAMES = {
+	"ThrowSpot",
+	"ThrowingSpot",
+	"ThrowZone",
+	"ThrowArea",
+	"ThrowPad",
+	"LaunchSpot",
+	"ThrowAnchor",
+}
+
 local function resolvePosition(inst: Instance?): Vector3?
 	if not inst then
 		return nil
@@ -262,12 +272,54 @@ function Automation.new(localPlayer, playerGui, remotes)
 		return ensureThrowFolder()
 	end
 
-	function self.getThrowSpotMetrics()
+	local function findThrowSpotInstance(): Instance?
+		local roots = {}
 		local lpp = workspace:FindFirstChild("LocalPlotProps")
-		local trainArea = lpp and lpp:FindFirstChild("TrainingArea")
-		local spotInst = trainArea and trainArea:FindFirstChild("TrainingSpot")
-		local spotPos = resolvePosition(spotInst) or DEFAULT_THROW_POS
-		local distance = (spotPos - DEFAULT_BASE_POS).Magnitude
+		if lpp then
+			table.insert(roots, lpp)
+		end
+
+		local plotsFolder = workspace:FindFirstChild("Plots")
+		if plotsFolder then
+			for _, plot in ipairs(plotsFolder:GetChildren()) do
+				if self.isOwnedByLocalPlayer(plot) then
+					table.insert(roots, plot)
+				end
+			end
+		end
+
+		for _, root in ipairs(roots) do
+			for _, name in ipairs(THROW_SPOT_NAMES) do
+				local found = root:FindFirstChild(name, true)
+				if found and resolvePosition(found) then
+					return found
+				end
+			end
+		end
+
+		for _, name in ipairs(THROW_SPOT_NAMES) do
+			local found = workspace:FindFirstChild(name, true)
+			if found and resolvePosition(found) then
+				return found
+			end
+		end
+
+		return nil
+	end
+
+	function self.getThrowSpotMetrics()
+		local spotInst = findThrowSpotInstance()
+		local resolvedPos = resolvePosition(spotInst)
+		local isFallback = resolvedPos == nil
+		local spotPos = resolvedPos or DEFAULT_THROW_POS
+
+		local char = localPlayer and localPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local playerPos = (hrp and hrp:IsA("BasePart")) and hrp.Position or nil
+
+		local playerDistance = playerPos and (spotPos - playerPos).Magnitude or nil
+		local baseDistance = (spotPos - DEFAULT_BASE_POS).Magnitude
+		local distance = playerDistance or baseDistance
 
 		local folder = ensureThrowFolder()
 		if folder then
@@ -275,14 +327,17 @@ function Automation.new(localPlayer, playerGui, remotes)
 			local distVal = folder:FindFirstChild("DistanceFromBase")
 			local anchor = folder:FindFirstChild("ThrowSpotAnchor")
 			if spotVal and spotVal:IsA("Vector3Value") then spotVal.Value = spotPos end
-			if distVal and distVal:IsA("NumberValue") then distVal.Value = distance end
+			if distVal and distVal:IsA("NumberValue") then distVal.Value = baseDistance end
 			if anchor and anchor:IsA("Part") then anchor.Position = spotPos end
 		end
 
 		return {
 			spotInst = spotInst,
+			isFallback = isFallback,
 			basePos = DEFAULT_BASE_POS,
 			spotPos = spotPos,
+			playerDistance = playerDistance,
+			baseDistance = baseDistance,
 			distance = distance,
 			folder = folder,
 		}
@@ -306,7 +361,8 @@ function Automation.new(localPlayer, playerGui, remotes)
 		hrp.AssemblyAngularVelocity = Vector3.zero
 		hrp.CFrame = cf
 
-		return true, string.format("TP tới chỗ ném (cách Base %.1f studs)", metrics.distance)
+		local tag = metrics.isFallback and "FallbackPos" or (metrics.spotInst and metrics.spotInst.Name or "ThrowSpot")
+		return true, string.format("TP tới %s (cách %.1f studs)", tag, metrics.distance)
 	end
 
 	function self.readThrowMarker()

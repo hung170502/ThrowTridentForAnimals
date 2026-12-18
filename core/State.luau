@@ -8,7 +8,8 @@ local State = {
 		toggleKey = Enum.KeyCode.LeftControl,
 		opacityPercent = 96,
 		hueShift = 40,
-		dimGamePercent = 55,
+		hueTone = 0,
+		dimGamePercent = 0,
 		minimized = false,
 		-- Real automation states
 		autoTrainEnabled = false,

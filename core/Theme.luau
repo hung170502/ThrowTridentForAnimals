@@ -447,13 +447,18 @@ function Theme.createDimOverlay(playerGui, state)
 	local dimFrame = Instance.new("Frame")
 	dimFrame.Size = UDim2.fromScale(1, 1)
 	dimFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-	local initialPct = (type(state) == "table" and tonumber(state.dimGamePercent)) or 0
-	dimFrame.BackgroundTransparency = 1 - (initialPct / 100) * 0.85
+	dimFrame.BackgroundTransparency = 1
 	dimFrame.BorderSizePixel = 0
 	dimFrame.Parent = dimGui
 
 	local function applyDimGame()
-		local pct = (type(state) == "table" and tonumber(state.dimGamePercent)) or 0
+		local pct = math.clamp((type(state) == "table" and tonumber(state.dimGamePercent)) or 0, 0, 100)
+		if pct <= 0 then
+			dimFrame.Visible = false
+			dimFrame.BackgroundTransparency = 1
+			return
+		end
+		dimFrame.Visible = true
 		local amt = (pct / 100) * 0.85
 		dimFrame.BackgroundTransparency = math.clamp(1 - amt, 0.15, 1)
 	end

@@ -2,6 +2,7 @@
 local ThrowTab = {}
 
 local TARGET_MARKER_DEFAULT = 20
+local RE_TP_DISTANCE_THRESHOLD = 6
 
 function ThrowTab.build(parentPage, ctx)
 	local comp = ctx.components
@@ -20,16 +21,36 @@ function ThrowTab.build(parentPage, ctx)
 		state.autoTpThrowSpot = false
 	end
 
-	comp.createSectionHeader(parentPage, "02", "THROW & ANIMALS", 1)
+	comp.createSectionHeader(parentPage, "01", "THROW & ANIMALS", 1)
 
 	local throwCard = comp.createSubGroupCard(parentPage, "ĐIỀU KHIỂN NÉM (PERFECT 20)", 2, "Throw")
 
-	local function doTeleportIfNeeded()
-		if state.autoTpThrowSpot and type(auto) == "table" and type(auto.teleportToThrowSpot) == "function" then
-			local okTp, msg = pcall(auto.teleportToThrowSpot)
-			if not okTp then
-				warn("[ThrowTab] teleportToThrowSpot error:", tostring(msg))
+	local function getMetricsSafe()
+		if type(auto) == "table" and type(auto.getThrowSpotMetrics) == "function" then
+			local okM, m = pcall(auto.getThrowSpotMetrics)
+			if okM and type(m) == "table" then
+				return m
 			end
+		end
+		return nil
+	end
+
+	local function doTeleportIfNeeded(force: boolean?)
+		if not state.autoTpThrowSpot then
+			return
+		end
+		if type(auto) ~= "table" or type(auto.teleportToThrowSpot) ~= "function" then
+			return
+		end
+		if not force then
+			local m = getMetricsSafe()
+			if m and type(m.distance) == "number" and m.distance <= RE_TP_DISTANCE_THRESHOLD then
+				return
+			end
+		end
+		local okTp, msg = pcall(auto.teleportToThrowSpot)
+		if not okTp then
+			warn("[ThrowTab] teleportToThrowSpot error:", tostring(msg))
 		end
 	end
 
@@ -39,14 +60,14 @@ function ThrowTab.build(parentPage, ctx)
 			statusPill.Text = enabled and "• Auto Throw: ON" or "• Auto Throw: OFF"
 		end
 		if enabled then
-			doTeleportIfNeeded()
+			doTeleportIfNeeded(false)
 		end
 	end)
 
 	comp.createRowToggle(throwCard, "Auto TP To Throw Spot", state.autoTpThrowSpot, 3, "Throw", function(enabled)
 		state.autoTpThrowSpot = enabled
 		if enabled then
-			doTeleportIfNeeded()
+			doTeleportIfNeeded(true)
 		end
 	end)
 
@@ -80,27 +101,24 @@ function ThrowTab.build(parentPage, ctx)
 
 	local function refreshTelemetry()
 		local distText = "Distance: N/A"
-		local spotText = "Spot: TrainingSpot"
+		local spotText = "Spot: None"
 		local markerText = "Marker: -"
 		local targetText = "Target: +" .. tostring(state.throwTargetMarker or TARGET_MARKER_DEFAULT)
 
-		if type(auto) == "table" then
-			if type(auto.getThrowSpotMetrics) == "function" then
-				local okM, m = pcall(auto.getThrowSpotMetrics)
-				if okM and type(m) == "table" then
-					if type(m.distance) == "number" then
-						distText = string.format("Distance: %.1f studs", m.distance)
-					end
-					if typeof(m.spotInst) == "Instance" then
-						spotText = "Spot: " .. m.spotInst.Name
-					end
-				end
+		local m = getMetricsSafe()
+		if m then
+			if type(m.distance) == "number" then
+				distText = string.format("Distance: %.1f studs", m.distance)
 			end
-			if type(auto.readThrowMarker) == "function" then
-				local okMk, mk = pcall(auto.readThrowMarker)
-				if okMk and type(mk) == "table" and mk.rawText ~= "" then
-					markerText = "Marker: " .. tostring(mk.rawText)
-				end
+			if typeof(m.spotInst) == "Instance" then
+				spotText = "Spot: " .. m.spotInst.Name
+			end
+		end
+
+		if type(auto) == "table" and type(auto.readThrowMarker) == "function" then
+			local okMk, mk = pcall(auto.readThrowMarker)
+			if okMk and type(mk) == "table" and mk.rawText ~= "" then
+				markerText = "Marker: " .. tostring(mk.rawText)
 			end
 		end
 
@@ -120,9 +138,7 @@ function ThrowTab.build(parentPage, ctx)
 			if state and state.autoThrowEnabled and not autoThrowBusy and type(auto) == "table" then
 				autoThrowBusy = true
 				pcall(function()
-					if state.autoTpThrowSpot == true and type(auto.teleportToThrowSpot) == "function" then
-						auto.teleportToThrowSpot()
-					end
+					doTeleportIfNeeded(false)
 					if type(auto.stepAutoThrow) == "function" then
 						auto.stepAutoThrow(tonumber(state.throwTargetMarker) or TARGET_MARKER_DEFAULT)
 					end

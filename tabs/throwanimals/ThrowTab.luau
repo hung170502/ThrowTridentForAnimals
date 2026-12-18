@@ -7,7 +7,8 @@ function ThrowTab.build(parentPage, ctx)
 	local comp = ctx.components
 	local state = ctx.state
 	local auto = ctx.automation
-	local statusPill = ctx.window and ctx.window.statusPill
+	local window = ctx.window
+	local statusPill = window and window.statusPill
 
 	if type(state.autoThrowEnabled) ~= "boolean" then
 		state.autoThrowEnabled = false
@@ -16,7 +17,7 @@ function ThrowTab.build(parentPage, ctx)
 		state.throwTargetMarker = TARGET_MARKER_DEFAULT
 	end
 	if type(state.autoTpThrowSpot) ~= "boolean" then
-		state.autoTpThrowSpot = true
+		state.autoTpThrowSpot = false
 	end
 
 	comp.createSectionHeader(parentPage, "02", "THROW & ANIMALS", 1)
@@ -110,6 +111,27 @@ function ThrowTab.build(parentPage, ctx)
 	end
 
 	refreshTelemetry()
+
+	local autoThrowBusy = false
+	task.spawn(function()
+		while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
+			pcall(refreshTelemetry)
+
+			if state and state.autoThrowEnabled and not autoThrowBusy and type(auto) == "table" then
+				autoThrowBusy = true
+				pcall(function()
+					if state.autoTpThrowSpot == true and type(auto.teleportToThrowSpot) == "function" then
+						auto.teleportToThrowSpot()
+					end
+					if type(auto.stepAutoThrow) == "function" then
+						auto.stepAutoThrow(tonumber(state.throwTargetMarker) or TARGET_MARKER_DEFAULT)
+					end
+				end)
+				autoThrowBusy = false
+			end
+			task.wait(0.35)
+		end
+	end)
 
 	return {
 		infoCells = { lblDist, lblSpot, lblMarker, lblTarget },

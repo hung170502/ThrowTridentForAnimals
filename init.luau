@@ -14,7 +14,7 @@ for _, name in ipairs({ "DivineStyleHubUI", "DivineGameDimOverlay" }) do
 	end
 end
 
--- Module loader: ưu tiên tải từ GitHub Raw của repo hung170502/ThrowTridentForAnimals, có dự phòng local
+-- Module loader: ưu tiên tải từ GitHub Raw, có dự phòng local
 local BASE_URL = "https://raw.githubusercontent.com/hung170502/ThrowTridentForAnimals/main/"
 local BASE_PATH = ""
 local moduleCache = {}
@@ -41,7 +41,7 @@ local function loadModule(relPath: string)
 	local chunkName = "@" .. relPath
 
 	local okHttp, body = pcall(function()
-		return game:HttpGet(BASE_URL .. relPath .. "?t=" .. tostring(os.clock()))
+		return game:HttpGet(BASE_URL .. relPath .. "?t=" .. tostring(math.floor(os.clock() * 100)))
 	end)
 	if okHttp and type(body) == "string" and #body > 0 then
 		src = stripBom(body)
@@ -84,8 +84,6 @@ local SystemTab = loadModule("tabs/SystemTab.luau")
 local UITab = loadModule("tabs/UITab.luau")
 local ThrowTab = loadModule("tabs/throwanimals/ThrowTab.luau")
 local PlayerTab = loadModule("tabs/customers/PlayerTab.luau")
-
-
 
 local DEFAULT_PALETTE = {
 	Accent = Color3.fromRGB(115, 125, 245),
@@ -275,7 +273,6 @@ local farmPage = sidebar.createRoutePage("Farm")
 local eventsPage = sidebar.createRoutePage("Events")
 local playerPage = sidebar.createRoutePage("Player")
 local sysPage = sidebar.createRoutePage("System")
-local uiPage = sidebar.createRoutePage("UI")
 
 local homeBtn = sidebar.createMainNavItem("Home", "Nhà", "home", 1, false)
 local stealBtn = sidebar.createMainNavItem("Steal", "Trộm", "egg", 2, false)
@@ -588,7 +585,7 @@ if type(SystemTab) == "table" and type(SystemTab.build) == "function" then
 end
 
 if type(UITab) == "table" and type(UITab.build) == "function" then
-	local okUi, resUi = pcall(UITab.build, uiPage, ctx)
+	local okUi, resUi = pcall(UITab.build, sysPage, ctx)
 	if okUi then
 		uiRefs = resUi
 	else
@@ -712,16 +709,21 @@ if window and typeof(window.searchBox) == "Instance" and window.searchBox:IsA("T
 			end
 			return
 		end
+		local hasMatchOnCurrentRoute = false
 		local firstMatchRoute = nil
 		for _, entry in ipairs((type(components) == "table" and components.searchableEntries) or {}) do
 			local kw = string.lower(tostring(entry.keyword or ""))
 			local matched = string.find(kw, q, 1, true) ~= nil
 			if entry.widget then entry.widget.Visible = matched end
-			if matched and not firstMatchRoute then
-				firstMatchRoute = entry.routeId
+			if matched then
+				if entry.routeId == sidebar.activeRoute then
+					hasMatchOnCurrentRoute = true
+				elseif not firstMatchRoute then
+					firstMatchRoute = entry.routeId
+				end
 			end
 		end
-		if firstMatchRoute and sidebar.activeRoute ~= firstMatchRoute then
+		if not hasMatchOnCurrentRoute and firstMatchRoute and sidebar.activeRoute ~= firstMatchRoute then
 			selectRoute(firstMatchRoute)
 		end
 	end)
@@ -740,8 +742,14 @@ end)
 
 selectRoute("Server")
 
+local lastTrainStartAt = 0
+local lastTapAt = 0
+
 task.spawn(function()
 	while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
+		local isFishing = localPlayer:GetAttribute("EnPeche") == true
+		local interval = (type(StateMod) == "table" and tonumber(StateMod.DEFAULT_TRAIN_INTERVAL)) or 0.5
+
 		if type(automation) == "table" and type(automation.readRealTrainSnapshot) == "function" then
 			local okSnap, snap = pcall(automation.readRealTrainSnapshot)
 			if okSnap and type(snap) == "table" and trainRefs then
@@ -754,11 +762,20 @@ task.spawn(function()
 					if trainRefs.lblPlot then trainRefs.lblPlot.Text = "Plot: " .. (snap.plot and (snap.plot.isMax and "MAX" or tostring(snap.plot.costText)) or "N/A") end
 				end)
 
-				if state.autoTrainEnabled and snap.ownedOk and not snap.isTraining and type(automation.invokeRemoteFn) == "function" then
-					pcall(automation.invokeRemoteFn, "Training_Start")
+				local now = os.clock()
+				if state.autoTrainEnabled and not isFishing and snap.ownedOk and not snap.isTraining and (now - lastTrainStartAt) >= 3 then
+					lastTrainStartAt = now
+					if type(automation.startTraining) == "function" then
+						pcall(automation.startTraining)
+					elseif type(automation.invokeRemoteFn) == "function" then
+						pcall(automation.invokeRemoteFn, "Training_Start")
+					end
 				end
-				if state.autoTapX2Enabled and (snap.isTraining or state.autoTrainEnabled) and type(automation.triggerTapBonus) == "function" then
-					pcall(automation.triggerTapBonus)
+				if state.autoTapX2Enabled and not isFishing and (snap.isTraining or state.autoTrainEnabled) and (now - lastTapAt) >= 1.2 then
+					lastTapAt = now
+					if type(automation.triggerTapBonus) == "function" then
+						pcall(automation.triggerTapBonus)
+					end
 				end
 			end
 		end
@@ -767,17 +784,29 @@ task.spawn(function()
 			pcall(throwRefs.refreshTelemetry)
 		end
 
-		task.wait((type(StateMod) == "table" and tonumber(StateMod.DEFAULT_TRAIN_INTERVAL)) or 0.5)
+		task.wait(interval)
 	end
 end)
 
+local penUpgradeRemote = ReplicatedStorage:FindFirstChild("PenUpgrade") and ReplicatedStorage.PenUpgrade:FindFirstChild("PenAction")
+local pondUpgradeRemote = ReplicatedStorage:FindFirstChild("PondUpgrade") and ReplicatedStorage.PondUpgrade:FindFirstChild("PondAction")
+
 task.spawn(function()
 	while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
-		if state and state.autoUpgradeAll and type(automation) == "table" and type(automation.tryUpgrade) == "function" then
-			pcall(automation.tryUpgrade, "DummyUpgradeSign", "Stand_Upgrade")
-			pcall(automation.tryUpgrade, "PlotUpgradeSign", "Plot_UpgradeFence")
+		if state and state.autoUpgradeAll and type(automation) == "table" then
+			if type(automation.tryUpgrade) == "function" then
+				pcall(automation.tryUpgrade, "UpgradeSign_Pen1", "PenAction")
+				pcall(automation.tryUpgrade, "UpgradeSign_Pond1", "PondAction")
+			else
+				if penUpgradeRemote and penUpgradeRemote:IsA("RemoteEvent") then
+					pcall(function() penUpgradeRemote:FireServer() end)
+				end
+				if pondUpgradeRemote and pondUpgradeRemote:IsA("RemoteEvent") then
+					pcall(function() pondUpgradeRemote:FireServer() end)
+				end
+			end
 		end
-		task.wait((type(StateMod) == "table" and tonumber(StateMod.DEFAULT_UPGRADE_COOLDOWN)) or 1)
+		task.wait((type(StateMod) == "table" and tonumber(StateMod.DEFAULT_UPGRADE_COOLDOWN)) or 1.5)
 	end
 end)
 
@@ -786,7 +815,7 @@ task.spawn(function()
 	while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
 		if state and state.autoThrowEnabled and not autoThrowBusy and type(automation) == "table" then
 			autoThrowBusy = true
-			pcall(function()
+			local okThrow, errThrow = pcall(function()
 				if (state.autoTpThrowSpot == nil or state.autoTpThrowSpot == true) and type(automation.teleportToThrowSpot) == "function" then
 					automation.teleportToThrowSpot()
 				end
@@ -795,6 +824,9 @@ task.spawn(function()
 				end
 			end)
 			autoThrowBusy = false
+			if not okThrow then
+				warn("[DivineHub] autoThrow failed:", tostring(errThrow))
+			end
 		end
 		task.wait(0.25)
 	end

@@ -1,8 +1,9 @@
 -- DivineHub/core/Automation.luau
 local Automation = {}
 
-local DEFAULT_BASE_POS = Vector3.new(-66, 2.7890734672546387, 1.5)
-local DEFAULT_THROW_POS = Vector3.new(-66.0, 2.5, 10.0)
+local DEFAULT_BASE_POS = Vector3.new(0.0, 2.62, -40.0) -- Workspace.StarterArea.CrossLine
+local DEFAULT_THROW_POS = Vector3.new(0.0, 5.5, -36.0) -- Vị trí đứng ném chuẩn
+local DEFAULT_THROW_LOOK_DIR = Vector3.new(0.0, 0.0, 1.0)
 
 local THROW_SPOT_NAMES = {
 	"ThrowSpot",
@@ -46,6 +47,27 @@ function Automation.new(localPlayer, playerGui, remotes)
 	local self = {}
 	local latestBonusToken = nil
 	local latestBonusTs = nil
+
+	local throwState = {
+		activeStartedAt = nil :: number?,
+		lastStart = nil :: any,
+		lastResolve = nil :: any,
+		stats = {
+			attempts = 0,
+			started = 0,
+			completed = 0,
+			resolved = 0,
+			perfectHits = 0,
+			bestDistance = 0,
+			lastDistance = nil :: number?,
+			lastFlightTime = nil :: number?,
+			lastDisplayName = "",
+			lastRarity = "",
+			lastIncome = 0,
+			lastLanding = nil :: Vector3?,
+			lastReason = "Idle",
+		},
+	}
 
 	local bonusEvent = remotes and remotes:FindFirstChild("Training_Bonus")
 	if bonusEvent and bonusEvent:IsA("RemoteEvent") then
@@ -273,6 +295,14 @@ function Automation.new(localPlayer, playerGui, remotes)
 	end
 
 	local function findThrowSpotInstance(): Instance?
+		local starterArea = workspace:FindFirstChild("StarterArea")
+		if starterArea then
+			local crossLine = starterArea:FindFirstChild("CrossLine")
+			if crossLine and resolvePosition(crossLine) then
+				return crossLine
+			end
+		end
+
 		local roots = {}
 		local lpp = workspace:FindFirstChild("LocalPlotProps")
 		if lpp then
@@ -297,35 +327,31 @@ function Automation.new(localPlayer, playerGui, remotes)
 			end
 		end
 
-		for _, name in ipairs(THROW_SPOT_NAMES) do
-			local found = workspace:FindFirstChild(name, true)
-			if found and resolvePosition(found) then
-				return found
-			end
-		end
-
-		return nil
+		return starterArea
 	end
 
 	function self.getThrowSpotMetrics()
 		local spotInst = findThrowSpotInstance()
-		local resolvedPos = resolvePosition(spotInst)
-		local isFallback = resolvedPos == nil
-		local spotPos = resolvedPos or DEFAULT_THROW_POS
+		local crossPos = resolvePosition(spotInst)
+		local basePos = crossPos or DEFAULT_BASE_POS
+		local spotPos = DEFAULT_THROW_POS
+		local isFallback = spotInst == nil
 
 		local char = localPlayer and localPlayer.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		local playerPos = (hrp and hrp:IsA("BasePart")) and hrp.Position or nil
 
 		local playerDistance = playerPos and (spotPos - playerPos).Magnitude or nil
-		local baseDistance = (spotPos - DEFAULT_BASE_POS).Magnitude
+		local baseDistance = (spotPos - basePos).Magnitude
 		local distance = playerDistance or baseDistance
 
 		local folder = ensureThrowFolder()
 		if folder then
+			local baseVal = folder:FindFirstChild("BasePos")
 			local spotVal = folder:FindFirstChild("ThrowSpotPos")
 			local distVal = folder:FindFirstChild("DistanceFromBase")
 			local anchor = folder:FindFirstChild("ThrowSpotAnchor")
+			if baseVal and baseVal:IsA("Vector3Value") then baseVal.Value = basePos end
 			if spotVal and spotVal:IsA("Vector3Value") then spotVal.Value = spotPos end
 			if distVal and distVal:IsA("NumberValue") then distVal.Value = baseDistance end
 			if anchor and anchor:IsA("Part") then anchor.Position = spotPos end
@@ -334,8 +360,10 @@ function Automation.new(localPlayer, playerGui, remotes)
 		return {
 			spotInst = spotInst,
 			isFallback = isFallback,
-			basePos = DEFAULT_BASE_POS,
+			requiresTeleport = playerDistance ~= nil and playerDistance > 5,
+			basePos = basePos,
 			spotPos = spotPos,
+			spotCFrame = CFrame.lookAt(spotPos, spotPos + DEFAULT_THROW_LOOK_DIR),
 			playerDistance = playerDistance,
 			baseDistance = baseDistance,
 			distance = distance,
@@ -351,7 +379,7 @@ function Automation.new(localPlayer, playerGui, remotes)
 			return false, "Thiếu HumanoidRootPart"
 		end
 
-		local cf = CFrame.new(metrics.spotPos + Vector3.new(0, 3, 0))
+		local cf = metrics.spotCFrame or CFrame.lookAt(metrics.spotPos, metrics.spotPos + DEFAULT_THROW_LOOK_DIR)
 		if char:IsA("Model") then
 			pcall(function()
 				char:PivotTo(cf)
@@ -361,58 +389,149 @@ function Automation.new(localPlayer, playerGui, remotes)
 		hrp.AssemblyAngularVelocity = Vector3.zero
 		hrp.CFrame = cf
 
-		local tag = metrics.isFallback and "FallbackPos" or (metrics.spotInst and metrics.spotInst.Name or "ThrowSpot")
+		local tag = metrics.spotInst and metrics.spotInst.Name or "CrossLine"
 		return true, string.format("TP tới %s (cách %.1f studs)", tag, metrics.distance)
 	end
 
 	function self.readThrowMarker()
-		local seq = playerGui and playerGui:FindFirstChild("ThrowSequence")
-		local meter = seq and seq:FindFirstChild("Meter")
-		local bar = meter and meter:FindFirstChild("Bar")
-		local marker = bar and bar:FindFirstChild("Marker")
-		local txtLbl = marker and marker:FindFirstChildWhichIsA("TextLabel", true)
-		local rawText = (txtLbl and txtLbl:IsA("TextLabel")) and tostring(txtLbl.Text) or ""
-		local numVal = tonumber(string.match(rawText, "%-?%d+"))
+		local hud = playerGui and playerGui:FindFirstChild("HUD")
+		local slider = hud and hud:FindFirstChild("PowerSlider")
+		if not slider or not slider:IsA("GuiObject") then
+			return { exists = false, visible = false, rawText = "", value = nil }
+		end
+
+		local body = slider:FindFirstChild("Body")
+		local valLbl = body and body:FindFirstChild("Value")
+		local track = body and body:FindFirstChild("Track")
+		local fill = track and track:FindFirstChild("Fill")
+		local knob = track and track:FindFirstChild("Knob")
+
+		local rawText = (valLbl and valLbl:IsA("TextLabel")) and tostring(valLbl.Text) or ""
+		local numVal = tonumber(string.match(rawText, "%-?%d+%.?%d*"))
+
+		local fillRatio = (track and fill and track:IsA("GuiObject") and fill:IsA("GuiObject"))
+			and math.clamp(fill.AbsoluteSize.X / math.max(track.AbsoluteSize.X, 1), 0, 1) or nil
+		local knobRatio = (track and knob and track:IsA("GuiObject") and knob:IsA("GuiObject"))
+			and math.clamp((knob.AbsolutePosition.X + knob.AbsoluteSize.X * 0.5 - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1) or nil
+
 		return {
-			exists = marker ~= nil,
+			exists = true,
+			visible = slider.Visible,
 			rawText = rawText,
 			value = numVal,
+			fillRatio = fillRatio,
+			knobRatio = knobRatio,
 		}
 	end
 
 	function self.waitForThrowMarker(targetNum: number, timeoutSec: number?): boolean
 		local goal = tonumber(targetNum) or 20
-		local deadline = os.clock() + (tonumber(timeoutSec) or 4)
+		local deadline = os.clock() + (tonumber(timeoutSec) or 1.5)
 		while os.clock() < deadline do
 			local m = self.readThrowMarker()
-			if m.value and m.value >= goal then
+			if m.visible and m.value and m.value >= goal then
 				return true
 			end
-			task.wait(0.03)
+			task.wait(0.05)
 		end
 		return false
 	end
 
-	function self.stepAutoThrow(_targetNum: number?)
+	function self.getThrowSession()
+		local mk = self.readThrowMarker()
+		local lastStart = throwState.lastStart
+		return {
+			guiExists = mk.exists,
+			visible = mk.visible,
+			isThrowing = throwState.activeStartedAt ~= nil,
+			power = type(lastStart) == "table" and tonumber(lastStart.Power) or nil,
+			foodIndex = type(lastStart) == "table" and tonumber(lastStart.FoodIndex) or nil,
+			saved = type(lastStart) == "table" and tonumber(lastStart.Saved) or nil,
+			superOffer = type(lastStart) == "table" and (lastStart.SuperOffer == true) or false,
+		}
+	end
+
+	function self.getThrowStats()
+		local s = throwState.stats
+		return {
+			attempts = s.attempts,
+			started = s.started,
+			completed = s.completed,
+			resolved = s.resolved,
+			perfectHits = s.perfectHits,
+			bestDistance = s.bestDistance,
+			lastDistance = s.lastDistance,
+			lastFlightTime = s.lastFlightTime,
+			lastDisplayName = s.lastDisplayName,
+			lastRarity = s.lastRarity,
+			lastIncome = s.lastIncome,
+			lastLanding = s.lastLanding,
+			lastReason = s.lastReason,
+		}
+	end
+
+	function self.stepAutoThrow(targetNum: number?)
+		local st = throwState.stats
+		st.attempts += 1
+		throwState.activeStartedAt = os.clock()
+
 		local okStart, startRes = self.invokeRemoteFn("Throw_Start")
 		if not okStart or type(startRes) ~= "table" or startRes.Ok == false then
+			throwState.activeStartedAt = nil
+			st.lastReason = (type(startRes) == "table" and startRes.Reason) and tostring(startRes.Reason) or "StartFailed"
 			return false
 		end
-		if telemetry and telemetry.recordStart then
-			telemetry.recordStart(startRes)
-		end
 
-		-- Không ép chờ PowerSlider.Visible vì server đã mở phiên trực tiếp
-		task.wait(0.15)
+		throwState.lastStart = startRes
+		st.started += 1
+		st.lastReason = "Started"
+
+		self.waitForThrowMarker(targetNum or 20, 0.35)
 
 		local okComp, compRes = self.invokeRemoteFn("Throw_Complete")
-		if okComp and telemetry and telemetry.recordComplete then
-			telemetry.recordComplete(compRes)
+		if okComp and type(compRes) == "table" then
+			if compRes.Ok == true then
+				st.completed += 1
+			else
+				st.lastReason = tostring(compRes.Reason or "NoThrow")
+			end
 		end
 
 		local okRes, resolveRes = self.invokeRemoteFn("Throw_Resolve")
-		if okRes and telemetry and telemetry.recordResolve then
-			telemetry.recordResolve(resolveRes)
+		throwState.activeStartedAt = nil
+
+		if okRes and type(resolveRes) == "table" then
+			throwState.lastResolve = resolveRes
+			if resolveRes.Ok == true then
+				st.resolved += 1
+				st.lastReason = "Resolved"
+			else
+				st.lastReason = tostring(resolveRes.Reason or "ResolveFailed")
+			end
+			if resolveRes.Perfect == true then
+				st.perfectHits += 1
+			end
+			if type(resolveRes.Distance) == "number" then
+				st.lastDistance = resolveRes.Distance
+				if resolveRes.Distance > st.bestDistance then
+					st.bestDistance = resolveRes.Distance
+				end
+			end
+			if type(resolveRes.FlightTime) == "number" then
+				st.lastFlightTime = resolveRes.FlightTime
+			end
+			if type(resolveRes.DisplayName) == "string" then
+				st.lastDisplayName = resolveRes.DisplayName
+			end
+			if type(resolveRes.Rarity) == "string" then
+				st.lastRarity = resolveRes.Rarity
+			end
+			if type(resolveRes.Income) == "number" then
+				st.lastIncome = resolveRes.Income
+			end
+			if typeof(resolveRes.LandingPosition) == "Vector3" then
+				st.lastLanding = resolveRes.LandingPosition
+			end
 		end
 
 		return true
@@ -424,6 +543,8 @@ function Automation.new(localPlayer, playerGui, remotes)
 		teleport = self.teleportToThrowSpot,
 		readMarker = self.readThrowMarker,
 		waitMarker = self.waitForThrowMarker,
+		readSession = self.getThrowSession,
+		getStats = self.getThrowStats,
 		step = self.stepAutoThrow,
 	}
 

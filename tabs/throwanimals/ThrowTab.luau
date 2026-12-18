@@ -25,6 +25,14 @@ function ThrowTab.build(parentPage, ctx)
 
 	local throwCard = comp.createSubGroupCard(parentPage, "ĐIỀU KHIỂN NÉM (PERFECT 20)", 2, "Throw")
 
+	local lastLoggedErr = ""
+	local function logOnce(msg: string)
+		if msg ~= lastLoggedErr then
+			lastLoggedErr = msg
+			warn("[ThrowTab] " .. msg)
+		end
+	end
+
 	local function callAutoFn(name: string, ...): (boolean, any)
 		if type(auto) ~= "table" then
 			return false, nil
@@ -91,6 +99,11 @@ function ThrowTab.build(parentPage, ctx)
 			return
 		end
 		local m = getMetricsSafe()
+		-- Chỉ chặn TP khi là fallback chưa xác nhận mốc thật (StarterArea.CrossLine đã có isFallback = false)
+		if m and m.isFallback == true and typeof(state.customThrowPos) ~= "Vector3" then
+			logOnce("Bỏ qua Auto TP: chưa có tọa độ ThrowSpot xác nhận")
+			return
+		end
 		if m and m.requiresTeleport == false and not force then
 			return
 		end
@@ -99,7 +112,7 @@ function ThrowTab.build(parentPage, ctx)
 		end
 		local okTp, resOrErr = callAutoFn("teleportToThrowSpot")
 		if not okTp then
-			warn("[ThrowTab] teleportToThrowSpot error:", tostring(resOrErr))
+			logOnce("teleportToThrowSpot error: " .. tostring(resOrErr))
 		end
 	end
 
@@ -161,7 +174,7 @@ function ThrowTab.build(parentPage, ctx)
 			distText = string.format("SpotDist: %.1f", m.distance)
 		end
 
-		local spotText = "Spot: Plot3"
+		local spotText = "Spot: CrossLine"
 		if stats and type(stats.lastDisplayName) == "string" and stats.lastDisplayName ~= "" then
 			if type(stats.lastRarity) == "string" and stats.lastRarity ~= "" then
 				spotText = string.format("Last: %s (%s)", stats.lastDisplayName, stats.lastRarity)
@@ -200,10 +213,21 @@ function ThrowTab.build(parentPage, ctx)
 
 			if state and state.autoThrowEnabled and not autoThrowBusy and type(auto) == "table" then
 				autoThrowBusy = true
-				pcall(function()
+				local okLoop, ranOrErr = pcall(function()
 					doTeleportIfNeeded(false)
-					callAutoFn("stepAutoThrow", tonumber(state.throwTargetMarker) or TARGET_MARKER_DEFAULT)
+					local okFn, res = callAutoFn("stepAutoThrow", tonumber(state.throwTargetMarker) or TARGET_MARKER_DEFAULT)
+					if not okFn then
+						error(tostring(res))
+					end
+					return res
 				end)
+				if not okLoop then
+					logOnce("AutoThrow error: " .. tostring(ranOrErr))
+				elseif ranOrErr == false then
+					logOnce("stepAutoThrow returned false (kiểm tra Throw_Start / Automation.luau)")
+				else
+					lastLoggedErr = ""
+				end
 				autoThrowBusy = false
 			end
 			task.wait(0.35)

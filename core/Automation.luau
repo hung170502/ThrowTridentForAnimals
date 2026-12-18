@@ -7,15 +7,29 @@ local DEFAULT_THROW_POS = Vector3.new(0.0, 5.6, -45.0)
 local DEFAULT_THROW_LOOK_DIR = Vector3.new(0.0, 0.0, -1.0)
 
 local function resolvePosition(inst: Instance?): Vector3?
-	if not inst then return nil end
-	if inst:IsA("BasePart") then return inst.Position end
-	if inst:IsA("Attachment") then return inst.WorldPosition end
+	if not inst then
+		return nil
+	end
+	if inst:IsA("BasePart") then
+		return inst.Position
+	end
+	if inst:IsA("Attachment") then
+		return inst.WorldPosition
+	end
 	if inst:IsA("Model") then
-		if inst.PrimaryPart then return inst.PrimaryPart.Position end
-		local ok, cf = pcall(function() return inst:GetPivot() end)
-		if ok and typeof(cf) == "CFrame" then return cf.Position end
+		if inst.PrimaryPart then
+			return inst.PrimaryPart.Position
+		end
+		local ok, cf = pcall(function()
+			return inst:GetPivot()
+		end)
+		if ok and typeof(cf) == "CFrame" then
+			return cf.Position
+		end
 		local part = inst:FindFirstChildWhichIsA("BasePart", true)
-		if part then return part.Position end
+		if part then
+			return part.Position
+		end
 	end
 	return nil
 end
@@ -23,16 +37,29 @@ end
 function Automation.new(localPlayer, playerGui, remotes)
 	local self = {}
 
+	local lastBonusProbeAt = 0
+	local lastPenUpgradeAt = 0
+	local lastPondUpgradeAt = 0
+
 	local throwState = {
 		activeStartedAt = nil :: number?,
 		lastRejectedAt = 0 :: number,
 		lastStart = nil :: any,
 		lastResolve = nil :: any,
 		stats = {
-			attempts = 0, started = 0, completed = 0, resolved = 0,
-			perfectHits = 0, bestDistance = 0, lastDistance = nil :: number?,
-			lastFlightTime = nil :: number?, lastDisplayName = "", lastRarity = "",
-			lastIncome = 0, lastLanding = nil :: Vector3?, lastReason = "Idle",
+			attempts = 0,
+			started = 0,
+			completed = 0,
+			resolved = 0,
+			perfectHits = 0,
+			bestDistance = 0,
+			lastDistance = nil :: number?,
+			lastFlightTime = nil :: number?,
+			lastDisplayName = "",
+			lastRarity = "",
+			lastIncome = 0,
+			lastLanding = nil :: Vector3?,
+			lastReason = "Idle",
 		},
 	}
 
@@ -41,7 +68,9 @@ function Automation.new(localPlayer, playerGui, remotes)
 		for _, name in ipairs(path) do
 			cur = cur and cur:FindFirstChild(name)
 		end
-		if cur then return cur end
+		if cur then
+			return cur
+		end
 		if remotes then
 			return remotes:FindFirstChild(path[#path])
 		end
@@ -56,7 +85,9 @@ function Automation.new(localPlayer, playerGui, remotes)
 	local pondUpgradeEvent = findRemote({ "PondUpgrade", "PondAction" })
 
 	local function fireEvent(inst: Instance?, ...: any): boolean
-		if not inst or not inst:IsA("RemoteEvent") then return false end
+		if not inst or not inst:IsA("RemoteEvent") then
+			return false
+		end
 		local args = { ... }
 		local ok = pcall(function()
 			inst:FireServer(table.unpack(args))
@@ -64,10 +95,44 @@ function Automation.new(localPlayer, playerGui, remotes)
 		return ok
 	end
 
+	local function tryActivateGuiButtons(gui: Instance?, keywords: { string }): boolean
+		if not gui then
+			return false
+		end
+		for _, obj in ipairs(gui:GetDescendants()) do
+			if obj:IsA("TextButton") or obj:IsA("ImageButton") then
+				local nameLower = string.lower(obj.Name)
+				local matched = false
+				for _, kw in ipairs(keywords) do
+					if string.find(nameLower, kw, 1, true) then
+						matched = true
+						break
+					end
+				end
+				if matched and obj.Visible and obj.Active and typeof(getconnections) == "function" then
+					local okConn, conns = pcall(getconnections, obj.MouseButton1Click)
+					if okConn and type(conns) == "table" and #conns > 0 then
+						for _, c in ipairs(conns) do
+							pcall(function()
+								c:Fire()
+							end)
+						end
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+
 	function self.isOwnedByLocalPlayer(inst: Instance?): boolean
-		if not inst or not localPlayer then return false end
+		if not inst or not localPlayer then
+			return false
+		end
 		local ownerIdAttr = inst:GetAttribute("OwnerId") or inst:GetAttribute("UserId")
-		if ownerIdAttr ~= nil then return tonumber(ownerIdAttr) == localPlayer.UserId end
+		if ownerIdAttr ~= nil then
+			return tonumber(ownerIdAttr) == localPlayer.UserId
+		end
 		local ownerAttr = inst:GetAttribute("Owner")
 		if ownerAttr ~= nil then
 			return tostring(ownerAttr) == localPlayer.Name or tonumber(ownerAttr) == localPlayer.UserId
@@ -76,7 +141,9 @@ function Automation.new(localPlayer, playerGui, remotes)
 	end
 
 	function self.canTrainSafely(): (boolean, string)
-		if not localPlayer then return false, "NoPlayer" end
+		if not localPlayer then
+			return false, "NoPlayer"
+		end
 		if localPlayer:GetAttribute("EnPeche") == true then
 			return false, "EnPeche"
 		end
@@ -93,12 +160,21 @@ function Automation.new(localPlayer, playerGui, remotes)
 	end
 
 	function self.parseMoney(rawText: string?): number?
-		if not rawText or rawText == "" then return nil end
+		if not rawText or rawText == "" then
+			return nil
+		end
 		local cleaned = string.gsub(self.stripRichText(rawText), "[$,/s%s]", "")
 		local numStr, suffix = string.match(cleaned, "^([%d%.]+)([KkMmBbTt]?)$")
 		local val = tonumber(numStr)
-		if not val then return nil end
-		local mults = { K = 1e3, k = 1e3, M = 1e6, m = 1e6, B = 1e9, b = 1e9, T = 1e12, t = 1e12 }
+		if not val then
+			return nil
+		end
+		local mults = {
+			K = 1e3, k = 1e3,
+			M = 1e6, m = 1e6,
+			B = 1e9, b = 1e9,
+			T = 1e12, t = 1e12,
+		}
 		return val * (suffix and mults[suffix] or 1)
 	end
 
@@ -113,7 +189,9 @@ function Automation.new(localPlayer, playerGui, remotes)
 
 	function self.readUpgradeSign(signName: string)
 		local sign = playerGui and playerGui:FindFirstChild(signName)
-		if not sign then return nil end
+		if not sign then
+			return nil
+		end
 		local maxObj = sign:FindFirstChild("Max", true)
 		return {
 			statText = sign.Name,
@@ -124,7 +202,6 @@ function Automation.new(localPlayer, playerGui, remotes)
 	end
 
 	function self.invokeRemoteFn(remoteName: string, ...): (boolean, any)
-		-- Map tên cũ sang RemoteEvent thật của game nếu có
 		if remoteName == "Training_Stop" then
 			return fireEvent(trainingStop, ...), nil
 		elseif remoteName == "Training_TapBonus" or remoteName == "Training_Bonus2x" then
@@ -138,7 +215,9 @@ function Automation.new(localPlayer, playerGui, remotes)
 		local rf = remotes and remotes:FindFirstChild(remoteName)
 		if rf and rf:IsA("RemoteFunction") then
 			local args = { ... }
-			return pcall(function() return rf:InvokeServer(table.unpack(args)) end)
+			return pcall(function()
+				return rf:InvokeServer(table.unpack(args))
+			end)
 		end
 		if rf and rf:IsA("RemoteEvent") then
 			return fireEvent(rf, ...), nil
@@ -146,34 +225,77 @@ function Automation.new(localPlayer, playerGui, remotes)
 		return false, nil
 	end
 
-	function self.startTraining(): boolean
-		local okSafe = self.canTrainSafely()
-		if not okSafe then return false end
+	function self.startTraining(): (boolean, string)
+		local okSafe, reason = self.canTrainSafely()
+		if not okSafe then
+			return false, "Blocked:" .. tostring(reason)
+		end
+		if localPlayer:GetAttribute("Training") == true then
+			return true, "AlreadyTraining"
+		end
+
 		local trainHud = playerGui and playerGui:FindFirstChild("TrainingHud")
 		if trainHud and trainHud:IsA("ScreenGui") then
 			trainHud.Enabled = true
+			if tryActivateGuiButtons(trainHud, { "start", "train", "begin", "play", "act" }) then
+				return true, "ClickedTrainingHud"
+			end
 		end
-		return fireEvent(trainingBonus2x)
+
+		-- Game hiện không có Remote Start riêng; giữ trạng thái chờ hoặc báo rõ
+		return false, "NoStartRemote"
 	end
 
-	function self.stopTraining(): boolean
-		return fireEvent(trainingStop)
+	function self.stopTraining(): (boolean, string)
+		local ok = fireEvent(trainingStop)
+		return ok, ok and "FiredStop" or "MissingStop"
 	end
 
-	function self.triggerTapBonus(): boolean
-		if localPlayer and localPlayer:GetAttribute("EnPeche") == true then
-			return false
+	function self.triggerTapBonus(): (boolean, string)
+		if not localPlayer or localPlayer:GetAttribute("EnPeche") == true then
+			return false, "EnPeche"
 		end
-		return fireEvent(trainingBonus2x)
+		if localPlayer:GetAttribute("Training") ~= true then
+			return false, "NotTraining"
+		end
+		if not trainingBonus2x or not trainingBonus2x:IsA("RemoteEvent") then
+			return false, "MissingBonus2x"
+		end
+
+		local now = os.clock()
+		if (now - lastBonusProbeAt) < 2.5 then
+			return false, "Cooldown"
+		end
+		lastBonusProbeAt = now
+
+		local ok = fireEvent(trainingBonus2x)
+		return ok, ok and "FiredBonus2x(noArg)" or "FireFailed"
 	end
 
-	function self.tryUpgrade(signName: string, remoteName: string): boolean
+	function self.tryUpgrade(signName: string, remoteName: string): (boolean, string)
+		local now = os.clock()
+		local sign = playerGui and playerGui:FindFirstChild(signName)
+		if sign and tryActivateGuiButtons(sign, { "upgrade", "buy", "lev", "plus", "btn" }) then
+			return true, "ClickedSign:" .. signName
+		end
+
 		if remoteName == "PenAction" then
-			return fireEvent(penUpgradeEvent)
+			if (now - lastPenUpgradeAt) < 2.5 then
+				return false, "PenCooldown"
+			end
+			lastPenUpgradeAt = now
+			local ok = fireEvent(penUpgradeEvent)
+			return ok, ok and "FiredPenAction" or "MissingPenAction"
 		elseif remoteName == "PondAction" then
-			return fireEvent(pondUpgradeEvent)
+			if (now - lastPondUpgradeAt) < 2.5 then
+				return false, "PondCooldown"
+			end
+			lastPondUpgradeAt = now
+			local ok = fireEvent(pondUpgradeEvent)
+			return ok, ok and "FiredPondAction" or "MissingPondAction"
 		end
-		return false
+
+		return false, "UnknownUpgrade"
 	end
 
 	function self.readRealTrainSnapshot()
@@ -209,35 +331,67 @@ function Automation.new(localPlayer, playerGui, remotes)
 		}
 	end
 
-	-- Giữ stub Throw API để không vỡ ThrowTab / init.luau
-	function self.getThrowFolder() return workspace:FindFirstChild("FishAnEggMap") end
-	function self.isThrowSequenceActive() return false end
-	function self.readSuperThrowHUD() return { exists = false, enabled = false } end
+	-- Stub Throw API giữ tương thích với init.luau & ThrowTab.luau
+	function self.getThrowFolder()
+		return workspace:FindFirstChild("FishAnEggMap")
+	end
+
+	function self.isThrowSequenceActive()
+		return false
+	end
+
+	function self.readSuperThrowHUD()
+		return { exists = false, enabled = false }
+	end
+
 	function self.getThrowSpotMetrics()
 		local spawnInst = workspace:FindFirstChild("FishAnEggMap")
 			and workspace.FishAnEggMap:FindFirstChild("Ground")
 			and workspace.FishAnEggMap.Ground:FindFirstChild("Spawn")
 		local pos = resolvePosition(spawnInst) or DEFAULT_THROW_POS
 		return {
-			spotInst = spawnInst, isFallback = spawnInst == nil, requiresTeleport = false,
-			basePos = DEFAULT_BASE_POS, spotPos = pos,
+			spotInst = spawnInst,
+			isFallback = spawnInst == nil,
+			requiresTeleport = false,
+			basePos = DEFAULT_BASE_POS,
+			spotPos = pos,
 			spotCFrame = CFrame.lookAt(pos, pos + DEFAULT_THROW_LOOK_DIR),
-			playerDistance = 0, baseDistance = 0, distance = 0,
+			playerDistance = 0,
+			baseDistance = 0,
+			distance = 0,
 		}
 	end
+
 	function self.teleportToThrowSpot()
 		local m = self.getThrowSpotMetrics()
 		local char = localPlayer and localPlayer.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if not hrp or not hrp:IsA("BasePart") then return false, "Thiếu HumanoidRootPart" end
+		if not hrp or not hrp:IsA("BasePart") then
+			return false, "Thiếu HumanoidRootPart"
+		end
 		hrp.CFrame = m.spotCFrame
 		return true, "TP tới Spawn"
 	end
-	function self.readThrowMarker() return { exists = false, visible = false, rawText = "", value = nil } end
-	function self.waitForThrowMarker() return false end
-	function self.getThrowSession() return { guiExists = false, visible = false, isThrowing = false } end
-	function self.getThrowStats() return throwState.stats end
-	function self.stepAutoThrow() return false end
+
+	function self.readThrowMarker()
+		return { exists = false, visible = false, rawText = "", value = nil }
+	end
+
+	function self.waitForThrowMarker()
+		return false
+	end
+
+	function self.getThrowSession()
+		return { guiExists = false, visible = false, isThrowing = false }
+	end
+
+	function self.getThrowStats()
+		return throwState.stats
+	end
+
+	function self.stepAutoThrow()
+		return false
+	end
 
 	self.throw = {
 		getFolder = self.getThrowFolder,

@@ -4,6 +4,9 @@ local UserInputService = game:GetService("UserInputService")
 
 local Components = {}
 
+local FALLBACK_ACCENT = Color3.fromRGB(115, 125, 245)
+local FALLBACK_MUTED = Color3.fromRGB(38, 42, 62)
+
 function Components.new(getActivePalette)
 	warn("[DivineHub] Components loaded 8a5083d")
 	local self = {
@@ -15,6 +18,17 @@ function Components.new(getActivePalette)
 		sliderRegistry = {},
 		keybindRegistry = {},
 	}
+
+	local function safePalette()
+		local pal = (type(getActivePalette) == "function") and getActivePalette() or nil
+		if type(pal) ~= "table" then
+			return { Accent = FALLBACK_ACCENT, BgControl = FALLBACK_MUTED }
+		end
+		return {
+			Accent = (typeof(pal.Accent) == "Color3") and pal.Accent or FALLBACK_ACCENT,
+			BgControl = (typeof(pal.BgControl) == "Color3") and pal.BgControl or FALLBACK_MUTED,
+		}
+	end
 
 	function self.createSectionHeader(parent: Instance, indexTag: string, titleText: string, order: number)
 		local hdr = Instance.new("Frame")
@@ -84,7 +98,6 @@ function Components.new(getActivePalette)
 		local pipCol = Color3.fromRGB(224, 229, 255)
 
 		if iconKind == "sliders" then
-			-- Bám theo tọa độ viewBox 24x24 của lucide-sliders-vertical
 			local function px(v24: number): number
 				return math.round(v24 * 18 / 24)
 			end
@@ -279,8 +292,10 @@ function Components.new(getActivePalette)
 		Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
 		local active = initial
-		local function paintSwitch(accentCol: Color3, mutedCol: Color3)
-			switch.BackgroundColor3 = active and accentCol or mutedCol
+		local function paintSwitch(accentCol: Color3?, mutedCol: Color3?)
+			local onCol = (typeof(accentCol) == "Color3") and accentCol or FALLBACK_ACCENT
+			local offCol = (typeof(mutedCol) == "Color3") and mutedCol or FALLBACK_MUTED
+			switch.BackgroundColor3 = active and onCol or offCol
 			TweenService:Create(knob, TweenInfo.new(0.14), {
 				Position = active and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3),
 			}):Play()
@@ -288,7 +303,7 @@ function Components.new(getActivePalette)
 
 		switch.MouseButton1Click:Connect(function()
 			active = not active
-			local pal = getActivePalette()
+			local pal = safePalette()
 			paintSwitch(pal.Accent, pal.BgControl)
 			onToggle(active)
 		end)

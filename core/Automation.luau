@@ -160,12 +160,100 @@ function Automation.new(localPlayer, playerGui, remotes)
 		return false
 	end
 
+	local function isOwnedInstanceStrict(inst: Instance?): boolean
+		if not inst or not localPlayer then
+			return false
+		end
+		local ownerIdAttr = inst:GetAttribute("OwnerId") or inst:GetAttribute("UserId")
+		if ownerIdAttr ~= nil then
+			return tonumber(ownerIdAttr) == localPlayer.UserId
+		end
+		local ownerAttr = inst:GetAttribute("Owner")
+		if ownerAttr ~= nil then
+			return tostring(ownerAttr) == localPlayer.Name or tonumber(ownerAttr) == localPlayer.UserId
+		end
+		local ownerObj = inst:FindFirstChild("Owner") or inst:FindFirstChild("OwnerId")
+		if ownerObj and ownerObj:IsA("ValueBase") then
+			local v = tostring(ownerObj.Value)
+			return v == localPlayer.Name or tonumber(v) == localPlayer.UserId
+		end
+		return false
+	end
+
+	local function findOwnedPenOrPlot(): Instance?
+		local penIndex = localPlayer and localPlayer:GetAttribute("Pen")
+		local searchRoots = {
+			workspace:FindFirstChild("FishAnEggMap"),
+			workspace:FindFirstChild("Plots"),
+			workspace:FindFirstChild("Pens"),
+			workspace,
+		}
+
+		for _, root in ipairs(searchRoots) do
+			if root then
+				for _, child in ipairs(root:GetDescendants()) do
+					if (child:IsA("Model") or child:IsA("Folder")) and isOwnedInstanceStrict(child) then
+						return child
+					end
+				end
+			end
+		end
+
+		if penIndex ~= nil then
+			local key1 = "pen" .. tostring(penIndex)
+			local key2 = "pen_" .. tostring(penIndex)
+			for _, root in ipairs(searchRoots) do
+				if root then
+					for _, child in ipairs(root:GetDescendants()) do
+						if child:IsA("Model") or child:IsA("Folder") then
+							local nameLower = string.lower(child.Name)
+							if nameLower == key1 or nameLower == key2 then
+								return child
+							end
+						end
+					end
+				end
+			end
+		end
+
+		return nil
+	end
+
 	function self.setTrainCFrame(cf: CFrame?)
 		customTrainCFrame = cf
 	end
 
+	function self.getOwnedTrainCFrame(): (CFrame, string)
+		if customTrainCFrame then
+			return customTrainCFrame, "Custom"
+		end
+
+		local owned = findOwnedPenOrPlot()
+		if owned then
+			for _, d in ipairs(owned:GetDescendants()) do
+				if d:IsA("BasePart") or d:IsA("Model") then
+					local n = string.lower(d.Name)
+					if string.find(n, "train", 1, true) or string.find(n, "tread", 1, true) or string.find(n, "pad", 1, true) then
+						local pos = resolvePosition(d)
+						if pos then
+							return CFrame.new(pos + Vector3.new(0, 3, 0)), owned.Name .. "." .. d.Name
+						end
+					end
+				end
+			end
+
+			local basePos = resolvePosition(owned)
+			if basePos then
+				return CFrame.new(basePos + Vector3.new(0, 3, 0)), owned.Name
+			end
+		end
+
+		return DEFAULT_TRAIN_CFRAME, "FallbackCFrame"
+	end
+
 	function self.getTrainCFrame(): CFrame
-		return customTrainCFrame or DEFAULT_TRAIN_CFRAME
+		local cf = self.getOwnedTrainCFrame()
+		return cf
 	end
 
 	function self.captureReturnPosition(): boolean
@@ -306,12 +394,12 @@ function Automation.new(localPlayer, playerGui, remotes)
 			savedReturnCFrame = hrp.CFrame
 		end
 
-		local targetCf = self.getTrainCFrame()
+		local targetCf, targetTag = self.getOwnedTrainCFrame()
 		if not teleportCharacterTo(targetCf) then
 			return false, "TeleportFailed"
 		end
 
-		return true, "TeleportedToTrain"
+		return true, "TeleportedTo:" .. targetTag
 	end
 
 	function self.stopTraining(): (boolean, string)
@@ -340,36 +428,41 @@ function Automation.new(localPlayer, playerGui, remotes)
 		end
 
 		local now = os.clock()
-		if (now - lastBonusProbeAt) < 2.5 then
+		if (now - lastBonusProbeAt) < 2.0 then
 			return false, "Cooldown"
 		end
 		lastBonusProbeAt = now
 
 		local ok = fireEvent(trainingBonus2x)
-		return ok, ok and "FiredBonus2x(noArg)" or "FireFailed"
+		return ok, ok and "FiredBonus2x" or "FireFailed"
 	end
 
 	function self.tryUpgrade(signName: string, remoteName: string): (boolean, string)
 		local now = os.clock()
-		local sign = playerGui and playerGui:FindFirstChild(signName)
-		if sign and tryActivateGuiButtons(sign, { "upgrade", "buy", "lev", "plus", "btn" }) then
-			return true, "ClickedSign:" .. signName
-		end
 
 		if remoteName == "PenAction" then
-			if (now - lastPenUpgradeAt) < 2.5 then
+			if (now - lastPenUpgradeAt) < 2.0 then
 				return false, "PenCooldown"
 			end
 			lastPenUpgradeAt = now
 			local ok = fireEvent(penUpgradeEvent)
-			return ok, ok and "FiredPenAction" or "MissingPenAction"
+			if ok then
+				return true, "FiredPenAction"
+			end
 		elseif remoteName == "PondAction" then
-			if (now - lastPondUpgradeAt) < 2.5 then
+			if (now - lastPondUpgradeAt) < 2.0 then
 				return false, "PondCooldown"
 			end
 			lastPondUpgradeAt = now
 			local ok = fireEvent(pondUpgradeEvent)
-			return ok, ok and "FiredPondAction" or "MissingPondAction"
+			if ok then
+				return true, "FiredPondAction"
+			end
+		end
+
+		local sign = playerGui and playerGui:FindFirstChild(signName)
+		if sign and tryActivateGuiButtons(sign, { "upgrade", "buy", "lev", "plus", "btn" }) then
+			return true, "ClickedSign:" .. signName
 		end
 
 		return false, "UnknownUpgrade"

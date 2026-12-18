@@ -4,6 +4,8 @@ local UserInputService = game:GetService("UserInputService")
 local Window = {}
 
 function Window.new(playerGui, state)
+	state = type(state) == "table" and state or {}
+
 	local screenGui = Instance.new("ScreenGui")
 	screenGui.Name = "DivineStyleHubUI"
 	screenGui.ResetOnSpawn = false
@@ -15,16 +17,18 @@ function Window.new(playerGui, state)
 	mainFrame.Size = UDim2.fromOffset(780, 480)
 	mainFrame.Position = UDim2.fromScale(0.5, 0.5)
 	mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	mainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 39)
 	mainFrame.BorderSizePixel = 0
 	mainFrame.Parent = screenGui
 	Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 14)
 
 	local mainStroke = Instance.new("UIStroke")
 	mainStroke.Thickness = 1.2
+	mainStroke.Color = Color3.fromRGB(56, 58, 88)
 	mainStroke.Parent = mainFrame
 
 	local uiScale = Instance.new("UIScale")
-	uiScale.Scale = state.uiScale
+	uiScale.Scale = tonumber(state.uiScale) or 1
 	uiScale.Parent = mainFrame
 
 	local SIDEBAR_WIDTH = 200
@@ -32,6 +36,7 @@ function Window.new(playerGui, state)
 	-- Left Sidebar
 	local sidebar = Instance.new("Frame")
 	sidebar.Size = UDim2.new(0, SIDEBAR_WIDTH, 1, 0)
+	sidebar.BackgroundColor3 = Color3.fromRGB(19, 21, 38)
 	sidebar.BorderSizePixel = 0
 	sidebar.ClipsDescendants = true
 	sidebar.Parent = mainFrame
@@ -64,6 +69,7 @@ function Window.new(playerGui, state)
 	local sideRightBorder = Instance.new("Frame")
 	sideRightBorder.Size = UDim2.new(0, 1, 1, 0)
 	sideRightBorder.Position = UDim2.new(1, -1, 0, 0)
+	sideRightBorder.BackgroundColor3 = Color3.fromRGB(56, 58, 88)
 	sideRightBorder.BorderSizePixel = 0
 	sideRightBorder.ZIndex = 3
 	sideRightBorder.Parent = sidebar
@@ -75,10 +81,10 @@ function Window.new(playerGui, state)
 	brandBox.ZIndex = 3
 	brandBox.Parent = sidebar
 
-	-- Crescent moon + dark x badge logo (1:1 with reference)
 	local logoBadge = Instance.new("Frame")
 	logoBadge.Size = UDim2.fromOffset(34, 34)
 	logoBadge.Position = UDim2.fromOffset(14, 13)
+	logoBadge.BackgroundColor3 = Color3.fromRGB(76, 82, 198)
 	logoBadge.BackgroundTransparency = 0.72
 	logoBadge.BorderSizePixel = 0
 	logoBadge.ZIndex = 3
@@ -132,6 +138,7 @@ function Window.new(playerGui, state)
 	brandTitle.Font = Enum.Font.GothamBold
 	brandTitle.TextSize = 19
 	brandTitle.TextXAlignment = Enum.TextXAlignment.Left
+	brandTitle.TextColor3 = Color3.fromRGB(242, 244, 255)
 	brandTitle.Text = "DIVINE"
 	brandTitle.ZIndex = 4
 	brandTitle.Parent = brandBox
@@ -143,6 +150,7 @@ function Window.new(playerGui, state)
 	brandSub.Font = Enum.Font.Gotham
 	brandSub.TextSize = 10.5
 	brandSub.TextXAlignment = Enum.TextXAlignment.Left
+	brandSub.TextColor3 = Color3.fromRGB(152, 156, 188)
 	brandSub.Text = "Steal An Egg  v5.30"
 	brandSub.ZIndex = 4
 	brandSub.Parent = brandBox
@@ -173,6 +181,7 @@ function Window.new(playerGui, state)
 	local searchWrap = Instance.new("Frame")
 	searchWrap.Size = UDim2.new(1, -24, 0, 33)
 	searchWrap.Position = UDim2.new(0, 12, 1, -45)
+	searchWrap.BackgroundColor3 = Color3.fromRGB(27, 29, 50)
 	searchWrap.BorderSizePixel = 0
 	searchWrap.ZIndex = 3
 	searchWrap.Parent = sidebar
@@ -180,10 +189,10 @@ function Window.new(playerGui, state)
 
 	local searchStroke = Instance.new("UIStroke")
 	searchStroke.Thickness = 1
+	searchStroke.Color = Color3.fromRGB(56, 58, 88)
 	searchStroke.Transparency = 0.25
 	searchStroke.Parent = searchWrap
 
-	-- Vector magnifying glass + sparkle
 	local searchIcon = Instance.new("Frame")
 	searchIcon.Size = UDim2.fromOffset(18, 18)
 	searchIcon.Position = UDim2.new(0, 9, 0.5, -9)
@@ -201,6 +210,7 @@ function Window.new(playerGui, state)
 
 	local searchLensStroke = Instance.new("UIStroke")
 	searchLensStroke.Thickness = 1.4
+	searchLensStroke.Color = Color3.fromRGB(152, 156, 188)
 	searchLensStroke.Parent = searchLens
 
 	local searchHandle = Instance.new("Frame")
@@ -208,15 +218,16 @@ function Window.new(playerGui, state)
 	searchHandle.Position = UDim2.fromOffset(12.5, 12.5)
 	searchHandle.AnchorPoint = Vector2.new(0.5, 0.5)
 	searchHandle.Rotation = 45
+	searchHandle.BackgroundColor3 = Color3.fromRGB(152, 156, 188)
 	searchHandle.BorderSizePixel = 0
 	searchHandle.ZIndex = 4
 	searchHandle.Parent = searchIcon
 	Instance.new("UICorner", searchHandle).CornerRadius = UDim.new(1, 0)
 
-	-- Tiny decorative 4-point sparkle near search icon (matches image)
 	local sparkleH = Instance.new("Frame")
 	sparkleH.Size = UDim2.fromOffset(5, 1)
 	sparkleH.Position = UDim2.fromOffset(0, -1)
+	sparkleH.BackgroundColor3 = Color3.fromRGB(152, 156, 188)
 	sparkleH.BorderSizePixel = 0
 	sparkleH.BackgroundTransparency = 0.35
 	sparkleH.ZIndex = 4
@@ -225,6 +236,7 @@ function Window.new(playerGui, state)
 	local sparkleV = Instance.new("Frame")
 	sparkleV.Size = UDim2.fromOffset(1, 5)
 	sparkleV.Position = UDim2.fromOffset(2, -3)
+	sparkleV.BackgroundColor3 = Color3.fromRGB(152, 156, 188)
 	sparkleV.BorderSizePixel = 0
 	sparkleV.BackgroundTransparency = 0.35
 	sparkleV.ZIndex = 4
@@ -237,6 +249,8 @@ function Window.new(playerGui, state)
 	searchBox.Font = Enum.Font.Gotham
 	searchBox.TextSize = 11.5
 	searchBox.TextXAlignment = Enum.TextXAlignment.Left
+	searchBox.TextColor3 = Color3.fromRGB(242, 244, 255)
+	searchBox.PlaceholderColor3 = Color3.fromRGB(152, 156, 188)
 	searchBox.PlaceholderText = "Search features"
 	searchBox.Text = ""
 	searchBox.ClearTextOnFocus = false
@@ -258,38 +272,44 @@ function Window.new(playerGui, state)
 	local topDivider = Instance.new("Frame")
 	topDivider.Size = UDim2.new(1, 0, 0, 1)
 	topDivider.Position = UDim2.new(0, 0, 1, -1)
+	topDivider.BackgroundColor3 = Color3.fromRGB(56, 58, 88)
 	topDivider.BorderSizePixel = 0
 	topDivider.Parent = topBar
 
 	local pageTitleLabel = Instance.new("TextLabel")
-	pageTitleLabel.Size = UDim2.new(1, -180, 1, 0)
+	pageTitleLabel.Size = UDim2.new(1, -220, 1, 0)
 	pageTitleLabel.Position = UDim2.fromOffset(22, 0)
 	pageTitleLabel.BackgroundTransparency = 1
 	pageTitleLabel.Font = Enum.Font.GothamBold
 	pageTitleLabel.TextSize = 14
 	pageTitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	pageTitleLabel.TextColor3 = Color3.fromRGB(242, 244, 255)
 	pageTitleLabel.Text = "TRAIN"
 	pageTitleLabel.Parent = topBar
-
-	local statusPill = Instance.new("TextLabel")
-	statusPill.Size = UDim2.fromOffset(104, 24)
-	statusPill.Position = UDim2.new(1, -116, 0.5, -12)
-	statusPill.Font = Enum.Font.GothamMedium
-	statusPill.TextSize = 11
-	statusPill.Text = "• Auto Train: OFF"
-	statusPill.BorderSizePixel = 0
-	statusPill.Parent = topBar
-	Instance.new("UICorner", statusPill).CornerRadius = UDim.new(1, 0)
 
 	local collapseBtn = Instance.new("TextButton")
 	collapseBtn.Size = UDim2.fromOffset(26, 24)
 	collapseBtn.Position = UDim2.new(1, -38, 0.5, -12)
+	collapseBtn.BackgroundColor3 = Color3.fromRGB(36, 38, 63)
+	collapseBtn.TextColor3 = Color3.fromRGB(242, 244, 255)
 	collapseBtn.Font = Enum.Font.GothamBold
 	collapseBtn.TextSize = 14
 	collapseBtn.Text = "-"
 	collapseBtn.BorderSizePixel = 0
 	collapseBtn.Parent = topBar
 	Instance.new("UICorner", collapseBtn).CornerRadius = UDim.new(0, 6)
+
+	local statusPill = Instance.new("TextLabel")
+	statusPill.Size = UDim2.fromOffset(132, 24)
+	statusPill.Position = UDim2.new(1, -178, 0.5, -12)
+	statusPill.BackgroundColor3 = Color3.fromRGB(27, 29, 50)
+	statusPill.TextColor3 = Color3.fromRGB(152, 156, 188)
+	statusPill.Font = Enum.Font.GothamMedium
+	statusPill.TextSize = 11
+	statusPill.Text = "• Auto Train: OFF"
+	statusPill.BorderSizePixel = 0
+	statusPill.Parent = topBar
+	Instance.new("UICorner", statusPill).CornerRadius = UDim.new(1, 0)
 
 	-- Dragging TopBar
 	do

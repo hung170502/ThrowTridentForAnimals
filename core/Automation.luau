@@ -7,12 +7,12 @@ local DEFAULT_THROW_POS = Vector3.new(0.0, 5.6, -45.0)
 local DEFAULT_THROW_LOOK_DIR = Vector3.new(0.0, 0.0, -1.0)
 
 local DEFAULT_TRAIN_CFRAME = CFrame.new(
-	68.000061, 8.59605026, -119.499985,
-	-0.831451654, -5.4877713e-08, 0.555597067,
-	-7.70413635e-08, 1, -1.65199943e-08,
-	-0.555597067, -5.65395339e-08, -0.831451654
+	-27.9956093, 6.04763031, -119.501404,
+	-0.831218719, -9.54427364e-08, 0.555945575,
+	-1.04412607e-07, 1, 1.55645239e-08,
+	-0.555945575, -4.51101982e-08, -0.831218719
 )
-local DEFAULT_RETURN_CFRAME = CFrame.new(96.00, 5.75, -84.50, -1, 0, 0, 0, 1, 0, 0, 0, -1)
+local DEFAULT_RETURN_CFRAME = CFrame.new(0, 5.7460494, -84.5, -1, 0, 0, 0, 1, 0, 0, 0, -1)
 
 local function resolvePosition(inst: Instance?): Vector3?
 	if not inst then
@@ -52,6 +52,8 @@ function Automation.new(localPlayer, playerGui, remotes)
 
 	local customTrainCFrame: CFrame? = nil
 	local savedReturnCFrame: CFrame? = nil
+
+	local bonus2xGui = playerGui and playerGui:FindFirstChild("Bonus2xGui")
 
 	local throwState = {
 		activeStartedAt = nil :: number?,
@@ -180,19 +182,46 @@ function Automation.new(localPlayer, playerGui, remotes)
 		return false
 	end
 
+	local function findOwnedTrainingZone(): Instance?
+		local map = workspace:FindFirstChild("FishAnEggMap")
+		local zonesFolder = map and map:FindFirstChild("TrainingZones")
+		if not zonesFolder then
+			return nil
+		end
+
+		local penIndex = localPlayer and localPlayer:GetAttribute("Pen")
+		if penIndex ~= nil then
+			local exact = zonesFolder:FindFirstChild("TrainingZone" .. tostring(penIndex))
+			if exact then
+				return exact
+			end
+		end
+
+		for _, child in ipairs(zonesFolder:GetChildren()) do
+			if isOwnedInstanceStrict(child) then
+				return child
+			end
+		end
+
+		return nil
+	end
+
 	local function findOwnedPenOrPlot(): Instance?
 		local penIndex = localPlayer and localPlayer:GetAttribute("Pen")
 		local searchRoots = {
 			workspace:FindFirstChild("FishAnEggMap"),
 			workspace:FindFirstChild("Plots"),
 			workspace:FindFirstChild("Pens"),
-			workspace,
 		}
 
 		for _, root in ipairs(searchRoots) do
 			if root then
 				for _, child in ipairs(root:GetDescendants()) do
-					if (child:IsA("Model") or child:IsA("Folder")) and isOwnedInstanceStrict(child) then
+					local nameLower = string.lower(child.Name)
+					if not string.find(nameLower, "cell", 1, true)
+						and (child:IsA("Model") or child:IsA("Folder"))
+						and isOwnedInstanceStrict(child)
+					then
 						return child
 					end
 				end
@@ -219,6 +248,30 @@ function Automation.new(localPlayer, playerGui, remotes)
 		return nil
 	end
 
+	local function getBonus2xRemaining(): number?
+		if not localPlayer then
+			return nil
+		end
+		local fin = tonumber(localPlayer:GetAttribute("Bonus2xFin"))
+		if not fin then
+			return nil
+		end
+		return fin - workspace:GetServerTimeNow()
+	end
+
+	function self.getBonus2xState()
+		local rem = getBonus2xRemaining()
+		local guiVisible = false
+		if bonus2xGui and bonus2xGui:IsA("ScreenGui") then
+			guiVisible = bonus2xGui.Enabled == true
+		end
+		return {
+			remaining = rem,
+			active = (rem ~= nil and rem > 0) or false,
+			guiVisible = guiVisible,
+		}
+	end
+
 	function self.setTrainCFrame(cf: CFrame?)
 		customTrainCFrame = cf
 	end
@@ -226,6 +279,26 @@ function Automation.new(localPlayer, playerGui, remotes)
 	function self.getOwnedTrainCFrame(): (CFrame, string)
 		if customTrainCFrame then
 			return customTrainCFrame, "Custom"
+		end
+
+		local zone = findOwnedTrainingZone()
+		if zone then
+			local targetInst: Instance = zone
+			for _, d in ipairs(zone:GetDescendants()) do
+				if d:IsA("BasePart") and d:FindFirstChildWhichIsA("TouchTransmitter", true) then
+					targetInst = d
+					break
+				end
+			end
+			local pos = resolvePosition(targetInst) or resolvePosition(zone)
+			if pos then
+				local targetPos = Vector3.new(pos.X, math.max(pos.Y + 2.9, 6.0), pos.Z)
+				local lookCf = (targetInst:IsA("BasePart") and targetInst.CFrame)
+					or (zone:IsA("Model") and zone:GetPivot())
+					or CFrame.new(pos)
+				local _, _, _, r00, r01, r02, r10, r11, r12, r20, r21, r22 = lookCf:GetComponents()
+				return CFrame.new(targetPos.X, targetPos.Y, targetPos.Z, r00, r01, r02, r10, r11, r12, r20, r21, r22), zone.Name
+			end
 		end
 
 		local owned = findOwnedPenOrPlot()
@@ -350,7 +423,7 @@ function Automation.new(localPlayer, playerGui, remotes)
 		elseif remoteName == "Training_Start" then
 			return self.startTraining()
 		elseif remoteName == "Training_TapBonus" or remoteName == "Training_Bonus2x" then
-			return fireEvent(trainingBonus2x, ...), nil
+			return self.triggerTapBonus(), nil
 		elseif remoteName == "LuckyFish" then
 			return fireEvent(luckyFishEvent, ...), nil
 		elseif remoteName == "FreeChest" then
@@ -399,6 +472,17 @@ function Automation.new(localPlayer, playerGui, remotes)
 			return false, "TeleportFailed"
 		end
 
+		task.delay(0.4, function()
+			if not localPlayer or localPlayer:GetAttribute("Training") == true then
+				return
+			end
+			local curHrp = getHRP()
+			if curHrp and (curHrp.Position - targetCf.Position).Magnitude > 15 then
+				warn("[DivineHub] Train TP bị kéo lệch (tag=" .. tostring(targetTag) .. "), thử lại DEFAULT_TRAIN_CFRAME")
+				teleportCharacterTo(DEFAULT_TRAIN_CFRAME)
+			end
+		end)
+
 		return true, "TeleportedTo:" .. targetTag
 	end
 
@@ -423,8 +507,10 @@ function Automation.new(localPlayer, playerGui, remotes)
 		if localPlayer:GetAttribute("Training") ~= true then
 			return false, "NotTraining"
 		end
-		if not trainingBonus2x or not trainingBonus2x:IsA("RemoteEvent") then
-			return false, "MissingBonus2x"
+
+		local rem = getBonus2xRemaining()
+		if rem ~= nil and rem > 1.0 then
+			return false, string.format("BonusActive:%.1fs", rem)
 		end
 
 		local now = os.clock()
@@ -433,8 +519,18 @@ function Automation.new(localPlayer, playerGui, remotes)
 		end
 		lastBonusProbeAt = now
 
-		local ok = fireEvent(trainingBonus2x)
-		return ok, ok and "FiredBonus2x" or "FireFailed"
+		if trainingBonus2x and trainingBonus2x:IsA("RemoteEvent") then
+			local ok = fireEvent(trainingBonus2x)
+			if ok then
+				return true, "FiredBonus2x"
+			end
+		end
+
+		if bonus2xGui and tryActivateGuiButtons(bonus2xGui, { "tape", "bonus", "2x", "claim", "btn" }) then
+			return true, "ClickedBonus2xGui"
+		end
+
+		return false, "MissingBonus2x"
 	end
 
 	function self.tryUpgrade(signName: string, remoteName: string): (boolean, string)
@@ -482,6 +578,9 @@ function Automation.new(localPlayer, playerGui, remotes)
 		local luckyActive = localPlayer and tostring(localPlayer:GetAttribute("LuckyFishActif") or false) or "false"
 		local rebirthReady = localPlayer and tostring(localPlayer:GetAttribute("RebirthReady") or false) or "false"
 
+		local bonusRem = getBonus2xRemaining()
+		local bonusText = bonusRem and string.format("%.1fs", math.max(0, bonusRem)) or "N/A"
+
 		local ownedOk, ownerTag = self.canTrainSafely()
 
 		return {
@@ -494,7 +593,7 @@ function Automation.new(localPlayer, playerGui, remotes)
 			income = tostring(elapsed) .. "s",
 			levelText = "Pond " .. pondLv .. " / Pen " .. penLv,
 			xpText = isFishing and "Fishing" or (isAttrTraining and "Training" or "Idle"),
-			adminTrain2x = "Lucky:" .. luckyActive,
+			adminTrain2x = "2x:" .. bonusText .. " | Lucky:" .. luckyActive,
 			nextArea = "RebirthReady:" .. rebirthReady,
 			dummy = self.readUpgradeSign("UpgradeSign_Pen1"),
 			plot = self.readUpgradeSign("UpgradeSign_Pond1"),

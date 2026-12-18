@@ -80,6 +80,7 @@ local ComponentsMod = loadModule("ui/Components.luau")
 local WindowMod = loadModule("ui/Window.luau")
 local SidebarMod = loadModule("ui/Sidebar.luau")
 local TrainTab = loadModule("tabs/farm/TrainTab.luau")
+local UpgradeTab = loadModule("tabs/farm/UpgradeTab.luau")
 local SystemTab = loadModule("tabs/SystemTab.luau")
 local UITab = loadModule("tabs/UITab.luau")
 local ThrowTab = loadModule("tabs/throwanimals/ThrowTab.luau")
@@ -246,6 +247,9 @@ local function safeSidebarNew(navScroll, contentScroll)
 end
 
 local state = (type(StateMod) == "table" and type(StateMod.state) == "table") and StateMod.state or {}
+if type(state.autoUpgradePen) ~= "boolean" then state.autoUpgradePen = false end
+if type(state.autoUpgradePond) ~= "boolean" then state.autoUpgradePond = false end
+
 local applyDimGame = function() end
 if type(ThemeMod) == "table" and type(ThemeMod.createDimOverlay) == "function" then
 	local okDim, _, _, dimFn = pcall(ThemeMod.createDimOverlay, playerGui, state)
@@ -292,7 +296,7 @@ if type(sidebar.setGroupExpanded) == "function" then
 	pcall(sidebar.setGroupExpanded, "System", true)
 end
 
-local trainRefs, throwRefs, systemRefs, uiRefs, playerRefs
+local trainRefs, upgradeRefs, throwRefs, systemRefs, uiRefs, playerRefs
 local isProgrammaticScroll = false
 
 local function applyNavSelectionStyles(pal)
@@ -401,7 +405,7 @@ local function applyAllStyles()
 			if window.pageTitleLabel then window.pageTitleLabel.TextColor3 = pal.Text end
 			if window.statusPill then
 				window.statusPill.BackgroundColor3 = pal.BgCard
-				local activeFlag = (state and (state.autoTrainEnabled or state.autoThrowEnabled)) and true or false
+				local activeFlag = (state and (state.autoTrainEnabled or state.autoThrowEnabled or state.autoUpgradePen or state.autoUpgradePond or state.autoUpgradeAll)) and true or false
 				window.statusPill.TextColor3 = activeFlag and pal.Accent or pal.Muted
 			end
 			if window.collapseBtn then
@@ -515,6 +519,72 @@ local function applyAllStyles()
 	end
 end
 
+local function setHubStatus(text: string, color: Color3?)
+	if window and window.statusPill then
+		window.statusPill.Text = tostring(text)
+		if typeof(color) == "Color3" then
+			window.statusPill.TextColor3 = color
+		end
+	end
+end
+
+local function appendHubLog(msg: string)
+	print("[DivineHub] " .. tostring(msg))
+end
+
+local function makeUpgradeCard(parent: Instance, titleText: string)
+	if type(components) == "table" and type(components.createSubGroupCard) == "function" then
+		local okCard, resCard = pcall(components.createSubGroupCard, parent, titleText, 10, "Farm")
+		if okCard and typeof(resCard) == "Instance" then
+			return resCard
+		end
+	end
+	local f = Instance.new("Frame")
+	f.Name = titleText .. "Card"
+	f.BackgroundColor3 = Color3.fromRGB(28, 31, 46)
+	f.BorderSizePixel = 0
+	f.Size = UDim2.new(1, 0, 0, 140)
+	f.Parent = parent
+	return f
+end
+
+local function makeUpgradeToggleRow(parent: Instance, labelText: string, _desc: string, defaultVal: boolean, onChanged)
+	if type(components) == "table" and type(components.createToggleRow) == "function" then
+		local okRow, resRow = pcall(components.createToggleRow, parent, labelText, defaultVal, onChanged)
+		if okRow and type(resRow) == "table" then
+			return resRow
+		end
+	end
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, 0, 0, 30)
+	btn.Text = labelText .. ": " .. (defaultVal and "ON" or "OFF")
+	btn.Parent = parent
+	local cur = defaultVal
+	btn.MouseButton1Click:Connect(function()
+		cur = not cur
+		btn.Text = labelText .. ": " .. (cur and "ON" or "OFF")
+		if type(onChanged) == "function" then onChanged(cur) end
+	end)
+	return {
+		Set = function(v: boolean, silent: boolean?)
+			cur = (v == true)
+			btn.Text = labelText .. ": " .. (cur and "ON" or "OFF")
+			if not silent and type(onChanged) == "function" then onChanged(cur) end
+		end,
+	}
+end
+
+local function makeUpgradeActionRow(parent: Instance, labelText: string, _desc: string, btnText: string, onClick)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, 0, 0, 28)
+	btn.Text = labelText .. " [" .. btnText .. "]"
+	btn.Parent = parent
+	btn.MouseButton1Click:Connect(function()
+		if type(onClick) == "function" then onClick() end
+	end)
+	return btn
+end
+
 local ctx = {
 	state = state,
 	theme = ThemeMod,
@@ -559,6 +629,24 @@ if type(TrainTab) == "table" and type(TrainTab.build) == "function" then
 		trainRefs = resTrain
 	else
 		warn("[DivineHub] TrainTab.build failed:", tostring(resTrain))
+	end
+end
+
+if type(UpgradeTab) == "table" and type(UpgradeTab.build) == "function" then
+	local upgradeCtx = table.clone(ctx)
+	upgradeCtx.ui = { palette = getTonedPalette(state, ThemeMod) }
+	upgradeCtx.farmPage = farmPage
+	upgradeCtx.setStatus = setHubStatus
+	upgradeCtx.appendLog = appendHubLog
+	upgradeCtx.makeCard = makeUpgradeCard
+	upgradeCtx.makeToggleRow = makeUpgradeToggleRow
+	upgradeCtx.makeActionRow = makeUpgradeActionRow
+
+	local okUpg, resUpg = pcall(UpgradeTab.build, upgradeCtx)
+	if okUpg then
+		upgradeRefs = resUpg
+	else
+		warn("[DivineHub] UpgradeTab.build failed:", tostring(resUpg))
 	end
 end
 
@@ -783,25 +871,46 @@ task.spawn(function()
 	end
 end)
 
--- [PATCH 2] Upgrade: ưu tiên sign/action của game hiện tại, fallback PenAction/PondAction
+-- [PATCH 2] Upgrade: khớp sign theo Pen hiện tại, bỏ qua khi MAX, refresh UpgradeTab
 local penUpgradeRemote = ReplicatedStorage:FindFirstChild("PenUpgrade") and ReplicatedStorage.PenUpgrade:FindFirstChild("PenAction")
 local pondUpgradeRemote = ReplicatedStorage:FindFirstChild("PondUpgrade") and ReplicatedStorage.PondUpgrade:FindFirstChild("PondAction")
 
 task.spawn(function()
 	while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
-		if state and state.autoUpgradeAll and type(automation) == "table" then
-			if type(automation.tryUpgrade) == "function" then
-				pcall(automation.tryUpgrade, "UpgradeSign_Pen1", "PenAction")
-				pcall(automation.tryUpgrade, "UpgradeSign_Pond1", "PondAction")
-			else
-				if penUpgradeRemote and penUpgradeRemote:IsA("RemoteEvent") then
+		local penIdx = tonumber(localPlayer:GetAttribute("Pen")) or 1
+		local penSignName = "UpgradeSign_Pen" .. tostring(penIdx)
+		local pondSignName = "UpgradeSign_Pond" .. tostring(penIdx)
+
+		local wantPen = (state and (state.autoUpgradePen or state.autoUpgradeAll)) == true
+		local wantPond = (state and (state.autoUpgradePond or state.autoUpgradeAll)) == true
+
+		if type(automation) == "table" then
+			if wantPen then
+				if type(automation.tryUpgrade) == "function" then
+					local info = type(automation.readUpgradeSign) == "function" and automation.readUpgradeSign(penSignName) or nil
+					if not (info and info.isMax) then
+						pcall(automation.tryUpgrade, penSignName, "PenAction")
+					end
+				elseif penUpgradeRemote and penUpgradeRemote:IsA("RemoteEvent") then
 					pcall(function() penUpgradeRemote:FireServer() end)
 				end
-				if pondUpgradeRemote and pondUpgradeRemote:IsA("RemoteEvent") then
+			end
+			if wantPond then
+				if type(automation.tryUpgrade) == "function" then
+					local info = type(automation.readUpgradeSign) == "function" and automation.readUpgradeSign(pondSignName) or nil
+					if not (info and info.isMax) then
+						pcall(automation.tryUpgrade, pondSignName, "PondAction")
+					end
+				elseif pondUpgradeRemote and pondUpgradeRemote:IsA("RemoteEvent") then
 					pcall(function() pondUpgradeRemote:FireServer() end)
 				end
 			end
 		end
+
+		if upgradeRefs and type(upgradeRefs.refresh) == "function" then
+			pcall(upgradeRefs.refresh)
+		end
+
 		task.wait((type(StateMod) == "table" and tonumber(StateMod.DEFAULT_UPGRADE_COOLDOWN)) or 1.5)
 	end
 end)

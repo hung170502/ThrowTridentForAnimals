@@ -25,11 +25,62 @@ function ThrowTab.build(parentPage, ctx)
 
 	local throwCard = comp.createSubGroupCard(parentPage, "ĐIỀU KHIỂN NÉM (PERFECT 20)", 2, "Throw")
 
+	local function callAutoFn(name: string, ...): (boolean, any)
+		if type(auto) ~= "table" then
+			return false, nil
+		end
+		local fn = auto[name]
+		if type(fn) ~= "function" and type(auto.throw) == "table" then
+			local map = {
+				getThrowSpotMetrics = "getMetrics",
+				teleportToThrowSpot = "teleport",
+				readThrowMarker = "readMarker",
+				stepAutoThrow = "step",
+			}
+			fn = auto.throw[map[name]]
+		end
+		if type(fn) ~= "function" then
+			return false, nil
+		end
+		return pcall(fn, ...)
+	end
+
 	local function getMetricsSafe()
-		if type(auto) == "table" and type(auto.getThrowSpotMetrics) == "function" then
-			local okM, m = pcall(auto.getThrowSpotMetrics)
-			if okM and type(m) == "table" then
-				return m
+		local ok, m = callAutoFn("getThrowSpotMetrics")
+		return (ok and type(m) == "table") and m or nil
+	end
+
+	local function getStatsSafe()
+		if type(auto) == "table" then
+			if type(auto.getThrowStats) == "function" then
+				local ok, s = pcall(auto.getThrowStats)
+				if ok and type(s) == "table" then
+					return s
+				end
+			end
+			if type(auto.throw) == "table" and type(auto.throw.getStats) == "function" then
+				local ok, s = pcall(auto.throw.getStats)
+				if ok and type(s) == "table" then
+					return s
+				end
+			end
+		end
+		return nil
+	end
+
+	local function getSessionSafe()
+		if type(auto) == "table" then
+			if type(auto.getThrowSession) == "function" then
+				local ok, s = pcall(auto.getThrowSession)
+				if ok and type(s) == "table" then
+					return s
+				end
+			end
+			if type(auto.throw) == "table" and type(auto.throw.readSession) == "function" then
+				local ok, s = pcall(auto.throw.readSession)
+				if ok and type(s) == "table" then
+					return s
+				end
 			end
 		end
 		return nil
@@ -39,18 +90,16 @@ function ThrowTab.build(parentPage, ctx)
 		if not state.autoTpThrowSpot then
 			return
 		end
-		if type(auto) ~= "table" or type(auto.teleportToThrowSpot) ~= "function" then
+		local m = getMetricsSafe()
+		if m and m.requiresTeleport == false and not force then
 			return
 		end
-		if not force then
-			local m = getMetricsSafe()
-			if m and type(m.distance) == "number" and m.distance <= RE_TP_DISTANCE_THRESHOLD then
-				return
-			end
+		if not force and m and type(m.distance) == "number" and m.distance <= RE_TP_DISTANCE_THRESHOLD then
+			return
 		end
-		local okTp, msg = pcall(auto.teleportToThrowSpot)
+		local okTp, resOrErr = callAutoFn("teleportToThrowSpot")
 		if not okTp then
-			warn("[ThrowTab] teleportToThrowSpot error:", tostring(msg))
+			warn("[ThrowTab] teleportToThrowSpot error:", tostring(resOrErr))
 		end
 	end
 
@@ -90,6 +139,7 @@ function ThrowTab.build(parentPage, ctx)
 		l.Font = Enum.Font.Gotham
 		l.TextSize = 12
 		l.TextXAlignment = Enum.TextXAlignment.Left
+		l.TextTruncate = Enum.TextTruncate.AtEnd
 		l.Parent = infoGrid
 		return l
 	end
@@ -100,27 +150,40 @@ function ThrowTab.build(parentPage, ctx)
 	local lblTarget = makeCell(0.5, 26)
 
 	local function refreshTelemetry()
-		local distText = "Distance: N/A"
-		local spotText = "Spot: None"
-		local markerText = "Marker: -"
-		local targetText = "Target: +" .. tostring(state.throwTargetMarker or TARGET_MARKER_DEFAULT)
-
 		local m = getMetricsSafe()
-		if m then
-			if type(m.distance) == "number" then
-				distText = string.format("Distance: %.1f studs", m.distance)
-			end
-			if typeof(m.spotInst) == "Instance" then
-				spotText = "Spot: " .. m.spotInst.Name
-			end
+		local stats = getStatsSafe()
+		local session = getSessionSafe()
+
+		local distText = "Distance: N/A"
+		if stats and type(stats.lastDistance) == "number" then
+			distText = string.format("ThrowDist: %.1f", stats.lastDistance)
+		elseif m and type(m.distance) == "number" then
+			distText = string.format("SpotDist: %.1f", m.distance)
 		end
 
-		if type(auto) == "table" and type(auto.readThrowMarker) == "function" then
-			local okMk, mk = pcall(auto.readThrowMarker)
-			if okMk and type(mk) == "table" and mk.rawText ~= "" then
-				markerText = "Marker: " .. tostring(mk.rawText)
+		local spotText = "Spot: Plot3"
+		if stats and type(stats.lastDisplayName) == "string" and stats.lastDisplayName ~= "" then
+			if type(stats.lastRarity) == "string" and stats.lastRarity ~= "" then
+				spotText = string.format("Last: %s (%s)", stats.lastDisplayName, stats.lastRarity)
+			else
+				spotText = "Last: " .. stats.lastDisplayName
 			end
+		elseif m and typeof(m.spotInst) == "Instance" then
+			spotText = "Spot: " .. m.spotInst.Name
 		end
+
+		local markerText = "Power: -"
+		local okMk, mk = callAutoFn("readThrowMarker")
+		if okMk and type(mk) == "table" and mk.visible and mk.rawText ~= "" then
+			markerText = "Meter: " .. tostring(mk.rawText)
+		elseif session and type(session.power) == "number" then
+			markerText = "Power: " .. tostring(session.power)
+		end
+
+		local reasonTag = (stats and type(stats.lastReason) == "string" and stats.lastReason ~= "")
+			and stats.lastReason
+			or ("+" .. tostring(state.throwTargetMarker or TARGET_MARKER_DEFAULT))
+		local targetText = "State: " .. reasonTag
 
 		lblDist.Text = distText
 		lblSpot.Text = spotText
@@ -139,9 +202,7 @@ function ThrowTab.build(parentPage, ctx)
 				autoThrowBusy = true
 				pcall(function()
 					doTeleportIfNeeded(false)
-					if type(auto.stepAutoThrow) == "function" then
-						auto.stepAutoThrow(tonumber(state.throwTargetMarker) or TARGET_MARKER_DEFAULT)
-					end
+					callAutoFn("stepAutoThrow", tonumber(state.throwTargetMarker) or TARGET_MARKER_DEFAULT)
 				end)
 				autoThrowBusy = false
 			end

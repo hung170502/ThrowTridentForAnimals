@@ -393,14 +393,28 @@ function Automation.new(localPlayer, playerGui, remotes)
 		return false
 	end
 
-	function self.stepAutoThrow(targetNum: number?)
-		local okStart = self.invokeRemoteFn("Throw_Start")
-		if not okStart then
+	function self.stepAutoThrow(_targetNum: number?)
+		local okStart, startRes = self.invokeRemoteFn("Throw_Start")
+		if not okStart or type(startRes) ~= "table" or startRes.Ok == false then
 			return false
 		end
-		self.waitForThrowMarker(targetNum or 20, 3.5)
-		self.invokeRemoteFn("Throw_Complete")
-		self.invokeRemoteFn("Throw_Resolve")
+		if telemetry and telemetry.recordStart then
+			telemetry.recordStart(startRes)
+		end
+
+		-- Không ép chờ PowerSlider.Visible vì server đã mở phiên trực tiếp
+		task.wait(0.15)
+
+		local okComp, compRes = self.invokeRemoteFn("Throw_Complete")
+		if okComp and telemetry and telemetry.recordComplete then
+			telemetry.recordComplete(compRes)
+		end
+
+		local okRes, resolveRes = self.invokeRemoteFn("Throw_Resolve")
+		if okRes and telemetry and telemetry.recordResolve then
+			telemetry.recordResolve(resolveRes)
+		end
+
 		return true
 	end
 

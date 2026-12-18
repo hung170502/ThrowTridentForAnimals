@@ -53,9 +53,14 @@ function TrainTab.build(parentPage, ctx)
 				or (not isFishing)
 
 			if okOwner then
-				-- Log không có Training_Start; nếu auto có wrapper riêng thì thử trước, fallback qua Bonus2x/UI
+				if auto and type(auto.captureReturnPosition) == "function" then
+					pcall(auto.captureReturnPosition)
+				end
 				if auto and type(auto.startTraining) == "function" then
-					pcall(auto.startTraining)
+					local okStart, reason = auto.startTraining()
+					if statusPill and reason then
+						statusPill.Text = okStart and "• Auto Train: TP" or ("• Auto Train: " .. tostring(reason))
+					end
 				elseif auto and type(auto.invokeRemoteFn) == "function" then
 					pcall(auto.invokeRemoteFn, "Training_Start")
 				end
@@ -66,7 +71,9 @@ function TrainTab.build(parentPage, ctx)
 				end
 			end
 		else
-			if not safeFireEvent(remotes.stopEvent) and auto and type(auto.invokeRemoteFn) == "function" then
+			if auto and type(auto.stopTraining) == "function" then
+				pcall(auto.stopTraining)
+			elseif not safeFireEvent(remotes.stopEvent) and auto and type(auto.invokeRemoteFn) == "function" then
 				pcall(auto.invokeRemoteFn, "Training_Stop")
 			end
 		end
@@ -74,7 +81,7 @@ function TrainTab.build(parentPage, ctx)
 
 	comp.createRowToggle(trainCard, "Auto Tap x2", true, 3, "Train", function(enabled)
 		state.autoTapX2Enabled = enabled
-		if enabled then
+		if enabled and LocalPlayer:GetAttribute("Training") == true then
 			safeFireEvent(remotes.bonus2xEvent)
 		end
 	end)

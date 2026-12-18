@@ -6,6 +6,14 @@ local DEFAULT_BASE_POS = Vector3.new(0.0, 2.0, -45.0)
 local DEFAULT_THROW_POS = Vector3.new(0.0, 5.6, -45.0)
 local DEFAULT_THROW_LOOK_DIR = Vector3.new(0.0, 0.0, -1.0)
 
+local DEFAULT_TRAIN_CFRAME = CFrame.new(
+	68.000061, 8.59605026, -119.499985,
+	-0.831451654, -5.4877713e-08, 0.555597067,
+	-7.70413635e-08, 1, -1.65199943e-08,
+	-0.555597067, -5.65395339e-08, -0.831451654
+)
+local DEFAULT_RETURN_CFRAME = CFrame.new(96.00, 5.75, -84.50, -1, 0, 0, 0, 1, 0, 0, 0, -1)
+
 local function resolvePosition(inst: Instance?): Vector3?
 	if not inst then
 		return nil
@@ -40,6 +48,10 @@ function Automation.new(localPlayer, playerGui, remotes)
 	local lastBonusProbeAt = 0
 	local lastPenUpgradeAt = 0
 	local lastPondUpgradeAt = 0
+	local lastTrainTpAt = 0
+
+	local customTrainCFrame: CFrame? = nil
+	local savedReturnCFrame: CFrame? = nil
 
 	local throwState = {
 		activeStartedAt = nil :: number?,
@@ -95,6 +107,29 @@ function Automation.new(localPlayer, playerGui, remotes)
 		return ok
 	end
 
+	local function getHRP(): BasePart?
+		local char = localPlayer and localPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		return (hrp and hrp:IsA("BasePart")) and hrp or nil
+	end
+
+	local function teleportCharacterTo(cf: CFrame): boolean
+		local char = localPlayer and localPlayer.Character
+		local hrp = getHRP()
+		if not char or not hrp then
+			return false
+		end
+		if char:IsA("Model") then
+			pcall(function()
+				char:PivotTo(cf)
+			end)
+		end
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		hrp.CFrame = cf
+		return true
+	end
+
 	local function tryActivateGuiButtons(gui: Instance?, keywords: { string }): boolean
 		if not gui then
 			return false
@@ -123,6 +158,26 @@ function Automation.new(localPlayer, playerGui, remotes)
 			end
 		end
 		return false
+	end
+
+	function self.setTrainCFrame(cf: CFrame?)
+		customTrainCFrame = cf
+	end
+
+	function self.getTrainCFrame(): CFrame
+		return customTrainCFrame or DEFAULT_TRAIN_CFRAME
+	end
+
+	function self.captureReturnPosition(): boolean
+		if not localPlayer or localPlayer:GetAttribute("Training") == true then
+			return false
+		end
+		local hrp = getHRP()
+		if not hrp then
+			return false
+		end
+		savedReturnCFrame = hrp.CFrame
+		return true
 	end
 
 	function self.isOwnedByLocalPlayer(inst: Instance?): boolean
@@ -203,7 +258,9 @@ function Automation.new(localPlayer, playerGui, remotes)
 
 	function self.invokeRemoteFn(remoteName: string, ...): (boolean, any)
 		if remoteName == "Training_Stop" then
-			return fireEvent(trainingStop, ...), nil
+			return self.stopTraining()
+		elseif remoteName == "Training_Start" then
+			return self.startTraining()
 		elseif remoteName == "Training_TapBonus" or remoteName == "Training_Bonus2x" then
 			return fireEvent(trainingBonus2x, ...), nil
 		elseif remoteName == "LuckyFish" then
@@ -230,25 +287,45 @@ function Automation.new(localPlayer, playerGui, remotes)
 		if not okSafe then
 			return false, "Blocked:" .. tostring(reason)
 		end
-		if localPlayer:GetAttribute("Training") == true then
+		if localPlayer and localPlayer:GetAttribute("Training") == true then
 			return true, "AlreadyTraining"
 		end
 
-		local trainHud = playerGui and playerGui:FindFirstChild("TrainingHud")
-		if trainHud and trainHud:IsA("ScreenGui") then
-			trainHud.Enabled = true
-			if tryActivateGuiButtons(trainHud, { "start", "train", "begin", "play", "act" }) then
-				return true, "ClickedTrainingHud"
-			end
+		local hrp = getHRP()
+		if not hrp then
+			return false, "MissingHRP"
 		end
 
-		-- Game hiện không có Remote Start riêng; giữ trạng thái chờ hoặc báo rõ
-		return false, "NoStartRemote"
+		local now = os.clock()
+		if (now - lastTrainTpAt) < 2.5 then
+			return false, "TpCooldown"
+		end
+		lastTrainTpAt = now
+
+		if not savedReturnCFrame then
+			savedReturnCFrame = hrp.CFrame
+		end
+
+		local targetCf = self.getTrainCFrame()
+		if not teleportCharacterTo(targetCf) then
+			return false, "TeleportFailed"
+		end
+
+		return true, "TeleportedToTrain"
 	end
 
 	function self.stopTraining(): (boolean, string)
-		local ok = fireEvent(trainingStop)
-		return ok, ok and "FiredStop" or "MissingStop"
+		local fired = fireEvent(trainingStop)
+		local returnCf = savedReturnCFrame or DEFAULT_RETURN_CFRAME
+		local moved = teleportCharacterTo(returnCf)
+		savedReturnCFrame = nil
+
+		if fired and moved then
+			return true, "FiredStopAndReturn"
+		elseif moved then
+			return true, "ReturnedOnly"
+		end
+		return fired, fired and "FiredStop" or "MissingStop"
 	end
 
 	function self.triggerTapBonus(): (boolean, string)
@@ -364,12 +441,9 @@ function Automation.new(localPlayer, playerGui, remotes)
 
 	function self.teleportToThrowSpot()
 		local m = self.getThrowSpotMetrics()
-		local char = localPlayer and localPlayer.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if not hrp or not hrp:IsA("BasePart") then
+		if not teleportCharacterTo(m.spotCFrame) then
 			return false, "Thiếu HumanoidRootPart"
 		end
-		hrp.CFrame = m.spotCFrame
 		return true, "TP tới Spawn"
 	end
 

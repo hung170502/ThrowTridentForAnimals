@@ -99,7 +99,6 @@ function ThrowTab.build(parentPage, ctx)
 			return
 		end
 		local m = getMetricsSafe()
-		-- Chỉ chặn TP khi là fallback chưa xác nhận mốc thật (StarterArea.CrossLine đã có isFallback = false)
 		if m and m.isFallback == true and typeof(state.customThrowPos) ~= "Vector3" then
 			logOnce("Bỏ qua Auto TP: chưa có tọa độ ThrowSpot xác nhận")
 			return
@@ -122,6 +121,7 @@ function ThrowTab.build(parentPage, ctx)
 			statusPill.Text = enabled and "• Auto Throw: ON" or "• Auto Throw: OFF"
 		end
 		if enabled then
+			lastLoggedErr = ""
 			doTeleportIfNeeded(false)
 		end
 	end)
@@ -196,7 +196,8 @@ function ThrowTab.build(parentPage, ctx)
 		local reasonTag = (stats and type(stats.lastReason) == "string" and stats.lastReason ~= "")
 			and stats.lastReason
 			or ("+" .. tostring(state.throwTargetMarker or TARGET_MARKER_DEFAULT))
-		local targetText = "State: " .. reasonTag
+		local resolvedCount = (stats and tonumber(stats.resolved)) or 0
+		local targetText = string.format("State: %s (%d)", reasonTag, resolvedCount)
 
 		lblDist.Text = distText
 		lblSpot.Text = spotText
@@ -211,6 +212,7 @@ function ThrowTab.build(parentPage, ctx)
 		while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
 			pcall(refreshTelemetry)
 
+			local waitAfterStep = 0.35
 			if state and state.autoThrowEnabled and not autoThrowBusy and type(auto) == "table" then
 				autoThrowBusy = true
 				local okLoop, ranOrErr = pcall(function()
@@ -223,14 +225,24 @@ function ThrowTab.build(parentPage, ctx)
 				end)
 				if not okLoop then
 					logOnce("AutoThrow error: " .. tostring(ranOrErr))
+					waitAfterStep = 1.2
 				elseif ranOrErr == false then
-					logOnce("stepAutoThrow returned false (kiểm tra Throw_Start / Automation.luau)")
+					local stats = getStatsSafe()
+					local reason = (stats and stats.lastReason) or "Rejected"
+					logOnce("stepAutoThrow false (" .. tostring(reason) .. ")")
+					waitAfterStep = 1.2
 				else
 					lastLoggedErr = ""
+					local stats = getStatsSafe()
+					local ft = stats and tonumber(stats.lastFlightTime)
+					if ft and ft > 0 then
+						waitAfterStep = math.clamp(ft * 0.4, 0.5, 2.0)
+					end
 				end
+				pcall(refreshTelemetry)
 				autoThrowBusy = false
 			end
-			task.wait(0.35)
+			task.wait(waitAfterStep)
 		end
 	end)
 

@@ -1,9 +1,9 @@
 -- DivineHub/core/Automation.luau
 local Automation = {}
 
-local DEFAULT_BASE_POS = Vector3.new(0.0, 2.62, -40.0) -- Workspace.StarterArea.CrossLine
-local DEFAULT_THROW_POS = Vector3.new(0.0, 5.5, -36.0) -- Vị trí đứng ném chuẩn
-local DEFAULT_THROW_LOOK_DIR = Vector3.new(0.0, 0.0, 1.0)
+local DEFAULT_BASE_POS = Vector3.new(0.0, 2.0, -45.0) -- Workspace.StarterArea
+local DEFAULT_THROW_POS = Vector3.new(0.0, 5.6, -45.0) -- Vị trí ThrowSequence_<Player>
+local DEFAULT_THROW_LOOK_DIR = Vector3.new(0.0, 0.0, -1.0)
 
 local THROW_SPOT_NAMES = {
 	"ThrowSpot",
@@ -50,6 +50,7 @@ function Automation.new(localPlayer, playerGui, remotes)
 
 	local throwState = {
 		activeStartedAt = nil :: number?,
+		lastRejectedAt = 0 :: number,
 		lastStart = nil :: any,
 		lastResolve = nil :: any,
 		stats = {
@@ -242,7 +243,6 @@ function Automation.new(localPlayer, playerGui, remotes)
 		}
 	end
 
-	-- Folder Ném riêng (tạo trong Workspace để gom/quản lý mốc ném & marker)
 	local throwFolder: Folder? = nil
 	local function ensureThrowFolder(): Folder?
 		if throwFolder and throwFolder.Parent then
@@ -292,6 +292,38 @@ function Automation.new(localPlayer, playerGui, remotes)
 
 	function self.getThrowFolder(): Folder?
 		return ensureThrowFolder()
+	end
+
+	local function getActiveThrowSequence(): Instance?
+		if not localPlayer then
+			return nil
+		end
+		return workspace:FindFirstChild("ThrowSequence_" .. localPlayer.Name)
+	end
+
+	function self.isThrowSequenceActive(): boolean
+		return getActiveThrowSequence() ~= nil
+	end
+
+	function self.readSuperThrowHUD()
+		local gui = playerGui and playerGui:FindFirstChild("SuperThrowHUD")
+		local enabled = (gui and gui:IsA("ScreenGui")) and gui.Enabled or false
+		local btn = gui and gui:FindFirstChild("SuperThrowButton")
+		local body = btn and btn:FindFirstChild("Body")
+		local hitArea = body and body:FindFirstChild("HitArea")
+		local faceBtn = body and body:FindFirstChild("Face")
+		local detailsBtn = btn and btn:FindFirstChild("DetailsButton") and btn.DetailsButton:FindFirstChild("Button")
+
+		return {
+			exists = gui ~= nil,
+			enabled = enabled,
+			hasHitArea = hitArea ~= nil,
+			hasFace = faceBtn ~= nil,
+			hasDetails = detailsBtn ~= nil,
+			hitArea = hitArea,
+			faceButton = faceBtn,
+			detailsButton = detailsBtn,
+		}
 	end
 
 	local function findThrowSpotInstance(): Instance?
@@ -389,7 +421,7 @@ function Automation.new(localPlayer, playerGui, remotes)
 		hrp.AssemblyAngularVelocity = Vector3.zero
 		hrp.CFrame = cf
 
-		local tag = metrics.spotInst and metrics.spotInst.Name or "CrossLine"
+		local tag = metrics.spotInst and metrics.spotInst.Name or "StarterArea"
 		return true, string.format("TP tới %s (cách %.1f studs)", tag, metrics.distance)
 	end
 
@@ -443,7 +475,7 @@ function Automation.new(localPlayer, playerGui, remotes)
 		return {
 			guiExists = mk.exists,
 			visible = mk.visible,
-			isThrowing = throwState.activeStartedAt ~= nil,
+			isThrowing = throwState.activeStartedAt ~= nil or self.isThrowSequenceActive(),
 			power = type(lastStart) == "table" and tonumber(lastStart.Power) or nil,
 			foodIndex = type(lastStart) == "table" and tonumber(lastStart.FoodIndex) or nil,
 			saved = type(lastStart) == "table" and tonumber(lastStart.Saved) or nil,
@@ -470,23 +502,91 @@ function Automation.new(localPlayer, playerGui, remotes)
 		}
 	end
 
+	local function applyResolveTelemetry(resolveRes: any): boolean
+		local st = throwState.stats
+		throwState.lastResolve = resolveRes
+		if type(resolveRes) ~= "table" then
+			st.lastReason = "ResolveEmpty"
+			return false
+		end
+		if resolveRes.Ok == true then
+			st.resolved += 1
+			st.lastReason = "Resolved"
+		else
+			st.lastReason = tostring(resolveRes.Reason or "ResolveFailed")
+		end
+		if resolveRes.Perfect == true then
+			st.perfectHits += 1
+		end
+		if type(resolveRes.Distance) == "number" then
+			st.lastDistance = resolveRes.Distance
+			if resolveRes.Distance > st.bestDistance then
+				st.bestDistance = resolveRes.Distance
+			end
+		end
+		if type(resolveRes.FlightTime) == "number" then
+			st.lastFlightTime = resolveRes.FlightTime
+		end
+		if type(resolveRes.DisplayName) == "string" then
+			st.lastDisplayName = resolveRes.DisplayName
+		end
+		if type(resolveRes.Rarity) == "string" then
+			st.lastRarity = resolveRes.Rarity
+		end
+		if type(resolveRes.Income) == "number" then
+			st.lastIncome = resolveRes.Income
+		end
+		if typeof(resolveRes.LandingPosition) == "Vector3" then
+			st.lastLanding = resolveRes.LandingPosition
+		end
+		return resolveRes.Ok == true
+	end
+
 	function self.stepAutoThrow(targetNum: number?)
 		local st = throwState.stats
+
+		if self.isThrowSequenceActive() then
+			st.lastReason = "InSequence"
+			local okRes, resolveRes = self.invokeRemoteFn("Throw_Resolve")
+			if okRes and type(resolveRes) == "table" and resolveRes.Ok == true then
+				throwState.activeStartedAt = nil
+				applyResolveTelemetry(resolveRes)
+				return true
+			end
+			task.wait(0.5)
+			return false
+		end
+
+		if throwState.lastRejectedAt > 0 and (os.clock() - throwState.lastRejectedAt) < 1.2 then
+			return false
+		end
+
 		st.attempts += 1
 		throwState.activeStartedAt = os.clock()
 
 		local okStart, startRes = self.invokeRemoteFn("Throw_Start")
 		if not okStart or type(startRes) ~= "table" or startRes.Ok == false then
 			throwState.activeStartedAt = nil
-			st.lastReason = (type(startRes) == "table" and startRes.Reason) and tostring(startRes.Reason) or "StartFailed"
+			throwState.lastRejectedAt = os.clock()
+			local reason = (type(startRes) == "table" and startRes.Reason ~= nil)
+				and tostring(startRes.Reason)
+				or (okStart and "BadTable" or tostring(startRes))
+			st.lastReason = reason
+			warn("[Automation] Throw_Start rejected:", okStart, reason)
 			return false
 		end
 
+		throwState.lastRejectedAt = 0
 		throwState.lastStart = startRes
 		st.started += 1
 		st.lastReason = "Started"
 
-		self.waitForThrowMarker(targetNum or 20, 0.35)
+		local flightWait = tonumber(startRes.FlightTime)
+		if flightWait and flightWait > 0 then
+			task.wait(math.clamp(flightWait * 0.35, 0.25, 1.5))
+		else
+			self.waitForThrowMarker(targetNum or 20, 0.35)
+		end
 
 		local okComp, compRes = self.invokeRemoteFn("Throw_Complete")
 		if okComp and type(compRes) == "table" then
@@ -501,40 +601,11 @@ function Automation.new(localPlayer, playerGui, remotes)
 		throwState.activeStartedAt = nil
 
 		if okRes and type(resolveRes) == "table" then
-			throwState.lastResolve = resolveRes
-			if resolveRes.Ok == true then
-				st.resolved += 1
-				st.lastReason = "Resolved"
-			else
-				st.lastReason = tostring(resolveRes.Reason or "ResolveFailed")
-			end
-			if resolveRes.Perfect == true then
-				st.perfectHits += 1
-			end
-			if type(resolveRes.Distance) == "number" then
-				st.lastDistance = resolveRes.Distance
-				if resolveRes.Distance > st.bestDistance then
-					st.bestDistance = resolveRes.Distance
-				end
-			end
-			if type(resolveRes.FlightTime) == "number" then
-				st.lastFlightTime = resolveRes.FlightTime
-			end
-			if type(resolveRes.DisplayName) == "string" then
-				st.lastDisplayName = resolveRes.DisplayName
-			end
-			if type(resolveRes.Rarity) == "string" then
-				st.lastRarity = resolveRes.Rarity
-			end
-			if type(resolveRes.Income) == "number" then
-				st.lastIncome = resolveRes.Income
-			end
-			if typeof(resolveRes.LandingPosition) == "Vector3" then
-				st.lastLanding = resolveRes.LandingPosition
-			end
+			return applyResolveTelemetry(resolveRes)
 		end
 
-		return true
+		st.lastReason = "ResolveFailed"
+		return false
 	end
 
 	self.throw = {
@@ -545,6 +616,8 @@ function Automation.new(localPlayer, playerGui, remotes)
 		waitMarker = self.waitForThrowMarker,
 		readSession = self.getThrowSession,
 		getStats = self.getThrowStats,
+		isSequenceActive = self.isThrowSequenceActive,
+		readSuperHUD = self.readSuperThrowHUD,
 		step = self.stepAutoThrow,
 	}
 

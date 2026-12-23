@@ -15,6 +15,15 @@ local State = {
 		autoTrainEnabled = false,
 		autoTapX2Enabled = true,
 		autoUpgradeAll = false,
+		autoUpgradePen = false,
+		autoUpgradePond = false,
+		autoUpgradeTrain = false,
+		-- Throw automation states
+		autoThrowEnabled = false,
+		autoCrackReveal = true,
+		autoDigSpace = true,
+		autoTeleportToLaunch = true,
+		allowRemoteFallback = false,
 	},
 }
 

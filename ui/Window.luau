@@ -42,7 +42,6 @@ function Window.new(playerGui, state)
 	sidebar.Parent = mainFrame
 	Instance.new("UICorner", sidebar).CornerRadius = UDim.new(0, 14)
 
-	-- Subtle cosmic star dots matching Divine sidebar background
 	local starCoords = {
 		{ 0.14, 0.16, 1.5, 0.45 },
 		{ 0.84, 0.11, 1.5, 0.50 },
@@ -277,7 +276,7 @@ function Window.new(playerGui, state)
 	topDivider.Parent = topBar
 
 	local pageTitleLabel = Instance.new("TextLabel")
-	pageTitleLabel.Size = UDim2.new(1, -220, 1, 0)
+	pageTitleLabel.Size = UDim2.new(1, -240, 1, 0)
 	pageTitleLabel.Position = UDim2.fromOffset(22, 0)
 	pageTitleLabel.BackgroundTransparency = 1
 	pageTitleLabel.Font = Enum.Font.GothamBold
@@ -302,14 +301,20 @@ function Window.new(playerGui, state)
 	local statusPill = Instance.new("TextLabel")
 	statusPill.Size = UDim2.fromOffset(132, 24)
 	statusPill.Position = UDim2.new(1, -178, 0.5, -12)
+	statusPill.AnchorPoint = Vector2.new(1, 0)
 	statusPill.BackgroundColor3 = Color3.fromRGB(27, 29, 50)
 	statusPill.TextColor3 = Color3.fromRGB(152, 156, 188)
 	statusPill.Font = Enum.Font.GothamMedium
 	statusPill.TextSize = 11
-	statusPill.Text = "• Auto Train: OFF"
+	statusPill.Text = "IDLE"
 	statusPill.BorderSizePixel = 0
 	statusPill.Parent = topBar
 	Instance.new("UICorner", statusPill).CornerRadius = UDim.new(1, 0)
+
+	local pillPad = Instance.new("UIPadding")
+	pillPad.PaddingLeft = UDim.new(0, 10)
+	pillPad.PaddingRight = UDim.new(0, 10)
+	pillPad.Parent = statusPill
 
 	-- Dragging TopBar
 	do

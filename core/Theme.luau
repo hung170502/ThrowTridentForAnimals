@@ -286,6 +286,7 @@ function Theme.applyHubStyles(opts)
 	local window = opts.window
 	local sidebar = opts.sidebar
 	local components = opts.components
+	local hubStatus = opts.hubStatus
 	local refs = type(opts.refs) == "table" and opts.refs or {}
 
 	local ok, err = pcall(function()
@@ -336,8 +337,6 @@ function Theme.applyHubStyles(opts)
 			if window.pageTitleLabel then window.pageTitleLabel.TextColor3 = pal.Text end
 			if window.statusPill then
 				window.statusPill.BackgroundColor3 = pal.BgCard
-				local activeFlag = (state.autoTrainEnabled or state.autoThrowEnabled) and true or false
-				window.statusPill.TextColor3 = activeFlag and pal.Accent or pal.Muted
 			end
 			if window.collapseBtn then
 				window.collapseBtn.BackgroundColor3 = pal.BgControl
@@ -428,6 +427,13 @@ function Theme.applyHubStyles(opts)
 					if sw.label then sw.label.TextColor3 = chosen and pal.Text or pal.Muted end
 				end
 			end
+		end
+
+		if hubStatus and type(hubStatus.render) == "function" then
+			pcall(hubStatus.render)
+		elseif window and window.statusPill then
+			local activeFlag = (state.autoTrainEnabled or state.autoThrowEnabled) and true or false
+			window.statusPill.TextColor3 = activeFlag and pal.Accent or pal.Muted
 		end
 	end)
 

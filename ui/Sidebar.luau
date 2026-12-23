@@ -1,146 +1,54 @@
 -- DivineHub/ui/Sidebar.luau
-local RunService = game:GetService("RunService")
-
 local Sidebar = {}
-
-local FALLBACK_IDS = {
-	home = "rbxassetid://109841253338329",
-	egg = "rbxassetid://72669221096319",
-	farm = "rbxassetid://100976494216154",
-	event = "rbxassetid://72669221096319",
-	player = "rbxassetid://114567720540659",
-	players = "rbxassetid://114567720540659",
-	settings = "rbxassetid://106205298246017",
-	system = "rbxassetid://106205298246017",
-	sliders = "rbxassetid://75780544616650",
-	ui_color = "rbxassetid://127369887384101",
-	default_icon = "rbxassetid://112330254035751",
-	quick_bar = "rbxassetid://109718589733073",
-	chevron_right = "rbxassetid://101007429951147",
-}
-
-local KEY_ALIASES = {
-	["home"] = "home",
-	["nha"] = "home",
-	["nhà"] = "home",
-	["egg"] = "egg",
-	["trom"] = "egg",
-	["trộm"] = "egg",
-	["farm"] = "farm",
-	["event"] = "event",
-	["events"] = "event",
-	["su kien"] = "event",
-	["sự kiện"] = "event",
-	["player"] = "players",
-	["players"] = "players",
-	["nguoi choi"] = "players",
-	["người chơi"] = "players",
-	["settings"] = "settings",
-	["setting"] = "settings",
-	["system"] = "settings",
-	["he thong"] = "settings",
-	["hệ thống"] = "settings",
-	["sliders"] = "sliders",
-	["giao dien"] = "sliders",
-	["giao diện"] = "sliders",
-}
 
 local DEFAULT_TEXT = Color3.fromRGB(238, 241, 255)
 local DEFAULT_MUTED = Color3.fromRGB(165, 175, 205)
 local DEFAULT_SIDEBAR_BG = Color3.fromRGB(16, 18, 28)
 
-local function resolveSidebarIconKey(rawKey: any, titleHint: any?): string
-	for _, candidate in ipairs({ rawKey, titleHint }) do
-		if candidate ~= nil then
-			local s = string.lower(string.gsub(tostring(candidate), "^%s*(.-)%s*$", "%1"))
-			if KEY_ALIASES[s] then
-				return KEY_ALIASES[s]
-			end
-			if FALLBACK_IDS[s] then
-				return s
-			end
-
-			local upper = string.upper(s)
-			if string.find(upper, "HOME", 1, true) or string.find(upper, "NH", 1, true) then
-				return "home"
-			end
-			if string.find(upper, "FARM", 1, true) then
-				return "farm"
-			end
-			if (string.find(upper, "NG", 1, true) and string.find(upper, "CH", 1, true)) or string.find(upper, "PLAYER", 1, true) then
-				return "players"
-			end
-			if string.find(upper, "KI", 1, true) or string.find(upper, "EVENT", 1, true) then
-				return "event"
-			end
-			if string.find(upper, "TR", 1, true) or string.find(upper, "EGG", 1, true) then
-				return "egg"
-			end
-			if string.find(upper, "TH", 1, true) or string.find(upper, "SYSTEM", 1, true) or string.find(upper, "SETTING", 1, true) then
-				return "settings"
-			end
-			if string.find(upper, "GIAO DI", 1, true) then
-				return "sliders"
-			end
-		end
-	end
-	return "sliders"
-end
-
-local function resolveIconsModule(iconsMod: any)
-	if type(iconsMod) == "table" and type(iconsMod.create) == "function" then
-		return iconsMod
-	end
-
-	local okEnv, env = pcall(getgenv)
+local function resolveHelper(name: string)
+	local okEnv, env = pcall(function()
+		local fn = rawget(_G, "getgenv")
+		return (typeof(fn) == "function") and fn() or nil
+	end)
 	if okEnv and type(env) == "table" then
 		local sharedHub = env.DivineHub or env.DivineHubShared
-		if type(sharedHub) == "table" then
-			if type(sharedHub.Icons) == "table" and type(sharedHub.Icons.create) == "function" then
-				return sharedHub.Icons
-			end
-			if type(sharedHub.assets) == "table"
-				and type(sharedHub.assets.Icons) == "table"
-				and type(sharedHub.assets.Icons.create) == "function"
-			then
-				return sharedHub.assets.Icons
-			end
+		if type(sharedHub) == "table" and type(sharedHub[name]) == "table" then
+			return sharedHub[name]
 		end
 	end
 
 	local okScript, cur = pcall(function()
 		return script and script.Parent or nil
 	end)
-	if not okScript or typeof(cur) ~= "Instance" then
-		return nil
-	end
-
-	for _ = 1, 6 do
-		if typeof(cur) ~= "Instance" then
-			break
-		end
-		local assetsFolder = cur:FindFirstChild("assets")
-		local candidate = assetsFolder and assetsFolder:FindFirstChild("Icons")
-		if candidate and candidate:IsA("ModuleScript") then
-			local ok, mod = pcall(require, candidate)
-			if ok and type(mod) == "table" and type(mod.create) == "function" then
-				return mod
+	if okScript and typeof(cur) == "Instance" then
+		local mod = cur:FindFirstChild(name)
+		if mod and mod:IsA("ModuleScript") then
+			local okReq, loaded = pcall(require, mod)
+			if okReq and type(loaded) == "table" then
+				return loaded
 			end
 		end
-		local okParent, nextParent = pcall(function()
-			return cur.Parent
-		end)
-		if not okParent or typeof(nextParent) ~= "Instance" then
-			break
+		if name == "SidebarIcons" then
+			local root = cur.Parent
+			local assets = root and root:FindFirstChild("assets")
+			local assetMod = assets and assets:FindFirstChild("SidebarIcons")
+			if assetMod and assetMod:IsA("ModuleScript") then
+				local okReq, loaded = pcall(require, assetMod)
+				if okReq and type(loaded) == "table" then
+					return loaded
+				end
+			end
 		end
-		cur = nextParent
 	end
-
 	return nil
 end
 
-function Sidebar.new(navScroll, contentScroll, iconsMod)
-	local activeIcons = resolveIconsModule(iconsMod)
+function Sidebar.new(navScroll, contentScroll, iconsMod, helpers: { SidebarIcons: any?, SidebarZigZag: any? }?)
+	local sidebarIcons = (helpers and helpers.SidebarIcons) or resolveHelper("SidebarIcons")
+	local sidebarZigZagMod = (helpers and helpers.SidebarZigZag) or resolveHelper("SidebarZigZag")
+	local activeIcons = (sidebarIcons and type(sidebarIcons.resolveModule) == "function")
+		and sidebarIcons.resolveModule(iconsMod)
+		or iconsMod
 
 	local self = {
 		activeRoute = "Server",
@@ -150,7 +58,6 @@ function Sidebar.new(navScroll, contentScroll, iconsMod)
 		expandedGroups = {},
 		zigZagNodes = {},
 		lastLineCol = nil,
-		drawToken = 0,
 	}
 
 	if typeof(navScroll) == "Instance" then
@@ -168,155 +75,20 @@ function Sidebar.new(navScroll, contentScroll, iconsMod)
 		end)
 	end
 
-	local parentContainer = (typeof(navScroll) == "Instance" and navScroll.Parent) or navScroll
-	local overlay = Instance.new("Frame")
-	overlay.Name = "ZigZagOverlay"
-	overlay.Size = (typeof(navScroll) == "Instance" and navScroll.Size) or UDim2.fromScale(1, 1)
-	overlay.Position = (typeof(navScroll) == "Instance" and navScroll.Position) or UDim2.fromOffset(0, 0)
-	overlay.BackgroundTransparency = 1
-	overlay.BorderSizePixel = 0
-	overlay.ClipsDescendants = false
-	overlay.ZIndex = ((typeof(navScroll) == "Instance" and navScroll.ZIndex) or 2) + 3
-	if typeof(parentContainer) == "Instance" then
-		overlay.Parent = parentContainer
-	end
-
-	local function syncOverlayBounds()
-		if typeof(navScroll) == "Instance" and overlay and overlay.Parent then
-			overlay.Size = navScroll.Size
-			overlay.Position = navScroll.Position
-		end
-	end
-
-	local function clearOverlay()
-		if overlay and overlay.Parent then
-			for _, child in ipairs(overlay:GetChildren()) do
-				child:Destroy()
-			end
-		end
-	end
-
-	local function mountNavIcon(parent: Instance, iconKey: any, titleText: string, zIndex: number): ImageLabel
-		local resolvedKey = resolveSidebarIconKey(iconKey, titleText)
-		local img: ImageLabel? = nil
-
-		if activeIcons then
-			local okIcon, resIcon = pcall(activeIcons.create, parent, resolvedKey, {
-				name = "NavIcon_" .. resolvedKey,
-				size = UDim2.fromOffset(15, 15),
-				pos = UDim2.fromScale(0.5, 0.5),
-				anchor = Vector2.new(0.5, 0.5),
-				zIndex = zIndex,
-			}, titleText)
-			if okIcon and typeof(resIcon) == "Instance" and resIcon:IsA("ImageLabel") then
-				img = resIcon
-			end
-		end
-
-		if not img then
-			local created = Instance.new("ImageLabel")
-			created.Name = "NavIcon_" .. resolvedKey
-			created.AnchorPoint = Vector2.new(0.5, 0.5)
-			created.Position = UDim2.fromScale(0.5, 0.5)
-			created.Size = UDim2.fromOffset(15, 15)
-			created.BackgroundTransparency = 1
-			created.BorderSizePixel = 0
-			created.Image = FALLBACK_IDS[resolvedKey] or FALLBACK_IDS.sliders
-			created.ImageColor3 = DEFAULT_TEXT
-			created.ScaleType = Enum.ScaleType.Fit
-			created.ZIndex = zIndex
-			created.Parent = parent
-			img = created
-		end
-
-		return img
-	end
+	local zigZag = (sidebarZigZagMod and type(sidebarZigZagMod.new) == "function")
+		and sidebarZigZagMod.new(
+			navScroll,
+			function() return self.subTabRows end,
+			function() return self.navButtons end,
+			DEFAULT_MUTED
+		)
+		or nil
 
 	function self.connectZigZagLines(lineCol: Color3)
 		self.lastLineCol = lineCol
-		self.drawToken += 1
-		local token = self.drawToken
-		syncOverlayBounds()
-		clearOverlay()
-
-		task.spawn(function()
-			RunService.Heartbeat:Wait()
-			if token ~= self.drawToken or not overlay or not overlay.Parent then
-				return
-			end
-			syncOverlayBounds()
-			clearOverlay()
-
-			local visibleItems = {}
-			for _, entry in ipairs(self.subTabRows) do
-				local row = entry.row
-				local nav = self.navButtons[entry.routeId]
-				if row and row.Visible and nav and nav.ringOuter and nav.ringOuter.Visible then
-					table.insert(visibleItems, {
-						row = row,
-						node = nav.ringOuter,
-						order = row.LayoutOrder,
-					})
-				end
-			end
-
-			table.sort(visibleItems, function(a, b)
-				return a.order < b.order
-			end)
-
-			if #visibleItems < 2 then
-				return
-			end
-
-			local ovAbs = overlay.AbsolutePosition
-			local points = {}
-			for _, item in ipairs(visibleItems) do
-				local n = item.node
-				local cx = (n.AbsolutePosition.X - ovAbs.X) + (n.AbsoluteSize.X * 0.5)
-				local cy = (n.AbsolutePosition.Y - ovAbs.Y) + (n.AbsoluteSize.Y * 0.5)
-				table.insert(points, { x = cx, y = cy })
-			end
-
-			local circleRadius = 7
-			local edgeGap = 2
-
-			for i = 1, #points - 1 do
-				local ax, ay = points[i].x, points[i].y
-				local bx, by = points[i + 1].x, points[i + 1].y
-
-				local dx = bx - ax
-				local dy = by - ay
-				local dist = math.sqrt(dx * dx + dy * dy)
-				local trim = circleRadius + edgeGap
-				local segLen = dist - (trim * 2)
-
-				if segLen > 2 then
-					local deg = math.deg(math.atan2(dy, dx))
-
-					local seg = Instance.new("Frame")
-					seg.Name = "Seg_" .. tostring(i)
-					seg.Size = UDim2.fromOffset(segLen, 1.5)
-					seg.Position = UDim2.fromOffset((ax + bx) * 0.5, (ay + by) * 0.5)
-					seg.AnchorPoint = Vector2.new(0.5, 0.5)
-					seg.Rotation = deg
-					seg.BackgroundColor3 = (typeof(lineCol) == "Color3") and lineCol or DEFAULT_MUTED
-					seg.BackgroundTransparency = 0.2
-					seg.BorderSizePixel = 0
-					seg.ZIndex = overlay.ZIndex + 1
-					seg.Parent = overlay
-				end
-			end
-		end)
-	end
-
-	if typeof(navScroll) == "Instance" then
-		pcall(function()
-			navScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-				if self.lastLineCol then
-					self.connectZigZagLines(self.lastLineCol)
-				end
-			end)
-		end)
+		if zigZag then
+			zigZag.connect(lineCol)
+		end
 	end
 
 	function self.createRoutePage(routeId: string)
@@ -371,7 +143,20 @@ function Sidebar.new(navScroll, contentScroll, iconsMod)
 		iconHolder.ZIndex = 4
 		iconHolder.Parent = btn
 
-		local iconImg = mountNavIcon(iconHolder, iconKey, titleText, 4)
+		local iconImg: ImageLabel? = nil
+		if sidebarIcons and type(sidebarIcons.mount) == "function" then
+			iconImg = sidebarIcons.mount(iconHolder, activeIcons, iconKey, titleText, 4, DEFAULT_TEXT)
+		else
+			local created = Instance.new("ImageLabel")
+			created.Size = UDim2.fromOffset(15, 15)
+			created.Position = UDim2.fromScale(0.5, 0.5)
+			created.AnchorPoint = Vector2.new(0.5, 0.5)
+			created.BackgroundTransparency = 1
+			created.ImageColor3 = DEFAULT_TEXT
+			created.ZIndex = 4
+			created.Parent = iconHolder
+			iconImg = created
+		end
 
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.new(1, -56, 1, 0)

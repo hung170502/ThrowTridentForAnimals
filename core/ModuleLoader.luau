@@ -2,6 +2,7 @@
 export type LoaderOptions = {
 	baseUrl: string?,
 	basePath: string?,
+	verboseWarnings: boolean?,
 }
 
 export type ModuleLoaderInstance = {
@@ -47,48 +48,61 @@ local function normalizeBasePath(path: string): string
 	return path
 end
 
+local function sanitizeRelPath(relPath: string): string
+	local cleaned = string.gsub(relPath, "^%./", "")
+	cleaned = string.gsub(cleaned, "^/", "")
+	return cleaned
+end
+
 function ModuleLoader.new(opts: LoaderOptions?): ModuleLoaderInstance
-	local cfg: LoaderOptions = (type(opts) == "table" and (opts :: LoaderOptions)) or {}
-	local baseUrl = normalizeBaseUrl(tostring(cfg.baseUrl or DEFAULT_BASE_URL))
-	local basePath = normalizeBasePath(tostring(cfg.basePath or ""))
+	local rawOpts: any = opts
+	local baseUrl = normalizeBaseUrl(tostring((rawOpts and rawOpts.baseUrl) or DEFAULT_BASE_URL))
+	local basePath = normalizeBasePath(tostring((rawOpts and rawOpts.basePath) or ""))
+	local verboseWarnings = (rawOpts and rawOpts.verboseWarnings ~= false) and true or false
 	local cache: { [string]: any } = {}
 
 	local function loadModule(relPath: string): any
-		if cache[relPath] ~= nil then
-			return cache[relPath]
+		local key = sanitizeRelPath(relPath)
+		if cache[key] ~= nil then
+			return cache[key]
 		end
 
 		local src: string? = nil
-		local chunkName = "@" .. relPath
+		local chunkName = "@" .. key
 
 		local httpGet = (game :: any).HttpGet
 		if type(httpGet) == "function" then
 			local okHttp, body = pcall(function()
-				return httpGet(game, baseUrl .. relPath .. "?t=" .. tostring(os.clock()))
+				return httpGet(game, baseUrl .. key .. "?t=" .. tostring(os.clock()))
 			end)
 			if okHttp and type(body) == "string" and #body > 0 then
 				src = stripBom(body)
 			end
 		end
 
-		if not src then
-			local fullPath = basePath .. relPath
-			local loadfileFn = (loadfile :: any)
-			local readfileFn = (readfile :: any)
+		local readfileFn = (readfile :: any)
+		local loadfileFn = (loadfile :: any)
 
-			if type(loadfileFn) == "function" then
+		if not src then
+			local fullPath = basePath .. key
+			if type(readfileFn) == "function" then
+				local okRead, diskSrc = pcall(readfileFn, fullPath)
+				if okRead and type(diskSrc) == "string" and #diskSrc > 0 then
+					src = stripBom(diskSrc)
+					chunkName = fullPath
+				end
+			end
+
+			if not src and type(loadfileFn) == "function" then
 				local fn, err = loadfileFn(fullPath)
 				assert(fn, "Không thể load module " .. fullPath .. ": " .. tostring(err))
 				local loaded = fn()
-				cache[relPath] = loaded
+				cache[key] = loaded
 				return loaded
-			elseif type(readfileFn) == "function" then
-				local okRead, diskSrc = pcall(readfileFn, fullPath)
-				assert(okRead and type(diskSrc) == "string", "Không đọc được file local " .. fullPath)
-				src = stripBom(diskSrc)
-				chunkName = fullPath
-			else
-				error("Không tải được từ GitHub và executor không hỗ trợ loadfile/readfile cho: " .. relPath)
+			end
+
+			if not src then
+				error("Không tải được từ GitHub và không đọc được file local cho: " .. key)
 			end
 		end
 
@@ -96,16 +110,22 @@ function ModuleLoader.new(opts: LoaderOptions?): ModuleLoaderInstance
 		assert(type(loadstringFn) == "function", "Executor không hỗ trợ loadstring")
 
 		local fn, compileErr = loadstringFn(src, chunkName)
-		assert(fn, "Lỗi biên dịch " .. relPath .. ": " .. tostring(compileErr))
+		assert(fn, "Lỗi biên dịch " .. key .. ": " .. tostring(compileErr))
 
 		local loaded = fn()
-		cache[relPath] = loaded
+		cache[key] = loaded
 		return loaded
 	end
 
 	local function tryLoad(relPath: string): any
 		local ok, mod = pcall(loadModule, relPath)
-		return ok and mod or nil
+		if not ok then
+			if verboseWarnings then
+				warn("[ModuleLoader] tryLoad failed for " .. tostring(relPath) .. ":", tostring(mod))
+			end
+			return nil
+		end
+		return mod
 	end
 
 	local function preload(relPaths: { string })
@@ -115,7 +135,7 @@ function ModuleLoader.new(opts: LoaderOptions?): ModuleLoaderInstance
 	end
 
 	local function getCached(relPath: string): any
-		return cache[relPath]
+		return cache[sanitizeRelPath(relPath)]
 	end
 
 	return {

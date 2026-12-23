@@ -362,7 +362,7 @@ if type(sidebar.setGroupExpanded) == "function" then
 	pcall(sidebar.setGroupExpanded, "System", true)
 end
 
-local trainRefs, upgradeRefs, throwRefs, systemRefs, uiRefs, playerRefs
+local trainRefs, throwRefs, systemRefs, uiRefs, playerRefs
 local isProgrammaticScroll = false
 
 local function applyNavSelectionStyles(pal)
@@ -585,72 +585,6 @@ local function applyAllStyles()
 	end
 end
 
-local function setHubStatus(text: string, color: Color3?)
-	if window and window.statusPill then
-		window.statusPill.Text = tostring(text)
-		if typeof(color) == "Color3" then
-			window.statusPill.TextColor3 = color
-		end
-	end
-end
-
-local function appendHubLog(msg: string)
-	print("[DivineHub] " .. tostring(msg))
-end
-
-local function makeUpgradeCard(parent: Instance, titleText: string)
-	if type(components) == "table" and type(components.createSubGroupCard) == "function" then
-		local okCard, resCard = pcall(components.createSubGroupCard, parent, titleText, 10, "Farm")
-		if okCard and typeof(resCard) == "Instance" then
-			return resCard
-		end
-	end
-	local f = Instance.new("Frame")
-	f.Name = titleText .. "Card"
-	f.BackgroundColor3 = Color3.fromRGB(28, 31, 46)
-	f.BorderSizePixel = 0
-	f.Size = UDim2.new(1, 0, 0, 140)
-	f.Parent = parent
-	return f
-end
-
-local function makeUpgradeToggleRow(parent: Instance, labelText: string, _desc: string, defaultVal: boolean, onChanged)
-	if type(components) == "table" and type(components.createToggleRow) == "function" then
-		local okRow, resRow = pcall(components.createToggleRow, parent, labelText, defaultVal, onChanged)
-		if okRow and type(resRow) == "table" then
-			return resRow
-		end
-	end
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, 0, 0, 30)
-	btn.Text = labelText .. ": " .. (defaultVal and "ON" or "OFF")
-	btn.Parent = parent
-	local cur = defaultVal
-	btn.MouseButton1Click:Connect(function()
-		cur = not cur
-		btn.Text = labelText .. ": " .. (cur and "ON" or "OFF")
-		if type(onChanged) == "function" then onChanged(cur) end
-	end)
-	return {
-		Set = function(v: boolean, silent: boolean?)
-			cur = (v == true)
-			btn.Text = labelText .. ": " .. (cur and "ON" or "OFF")
-			if not silent and type(onChanged) == "function" then onChanged(cur) end
-		end,
-	}
-end
-
-local function makeUpgradeActionRow(parent: Instance, labelText: string, _desc: string, btnText: string, onClick)
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, 0, 0, 28)
-	btn.Text = labelText .. " [" .. btnText .. "]"
-	btn.Parent = parent
-	btn.MouseButton1Click:Connect(function()
-		if type(onClick) == "function" then onClick() end
-	end)
-	return btn
-end
-
 local ctx = {
 	state = state,
 	theme = ThemeMod,
@@ -697,8 +631,6 @@ if type(TrainTab) == "table" and type(TrainTab.build) == "function" then
 		warn("[DivineHub] TrainTab.build failed:", tostring(resTrain))
 	end
 end
-
-
 
 buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
 
@@ -886,7 +818,7 @@ task.spawn(function()
 	end
 end)
 
--- Upgrade Pen/Pond theo attribute Pen hiện tại + refresh UpgradeTab
+-- Upgrade Pen/Pond theo attribute Pen hiện tại
 local penUpgradeRemote = ReplicatedStorage:FindFirstChild("PenUpgrade") and ReplicatedStorage.PenUpgrade:FindFirstChild("PenAction")
 local pondUpgradeRemote = ReplicatedStorage:FindFirstChild("PondUpgrade") and ReplicatedStorage.PondUpgrade:FindFirstChild("PondAction")
 
@@ -906,12 +838,6 @@ task.spawn(function()
 			pcall(function()
 				pondUpgradeRemote:FireServer(penIdx)
 			end)
-		end
-
-		if upgradeRefs and type(upgradeRefs.refresh) == "function" then
-			pcall(upgradeRefs.refresh)
-		elseif upgradeRefs and type(upgradeRefs.readInfo) == "function" then
-			pcall(upgradeRefs.readInfo)
 		end
 
 		task.wait(2)

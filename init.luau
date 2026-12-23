@@ -32,6 +32,27 @@ local function stripBom(text: string): string
 	return text
 end
 
+local function isHtml404(text: string): boolean
+	local head = string.lower(string.sub(text, 1, 160))
+	return string.find(head, "<!doctype", 1, true) ~= nil
+		or string.find(head, "<html", 1, true) ~= nil
+		or string.find(head, "404: not found", 1, true) ~= nil
+end
+
+local function resolveLoadstring()
+	if typeof(loadstring) == "function" then
+		return loadstring
+	end
+	local envFn = rawget(_G, "getgenv")
+	if typeof(envFn) == "function" then
+		local ok, env = pcall(envFn)
+		if ok and type(env) == "table" and typeof(env.loadstring) == "function" then
+			return env.loadstring
+		end
+	end
+	return nil
+end
+
 local function loadModule(relPath: string)
 	if moduleCache[relPath] ~= nil then
 		return moduleCache[relPath]
@@ -44,28 +65,41 @@ local function loadModule(relPath: string)
 		return game:HttpGet(BASE_URL .. relPath .. "?t=" .. tostring(os.clock()))
 	end)
 	if okHttp and type(body) == "string" and #body > 0 then
-		src = stripBom(body)
+		local cleaned = stripBom(body)
+		if not isHtml404(cleaned) then
+			src = cleaned
+		else
+			warn("[DivineHub] HttpGet returned HTML/404 for " .. relPath)
+		end
 	end
 
 	if not src then
 		local fullPath = BASE_PATH .. relPath
-		if typeof(loadfile) == "function" then
+		if typeof(readfile) == "function" then
+			local okRead, diskSrc = pcall(readfile, fullPath)
+			if okRead and type(diskSrc) == "string" and #diskSrc > 0 then
+				src = stripBom(diskSrc)
+				chunkName = fullPath
+			end
+		end
+
+		if not src and typeof(loadfile) == "function" then
 			local fn, err = loadfile(fullPath)
 			assert(fn, "Không thể load module " .. fullPath .. ": " .. tostring(err))
 			local loaded = fn()
 			moduleCache[relPath] = loaded
 			return loaded
-		elseif typeof(readfile) == "function" then
-			local okRead, diskSrc = pcall(readfile, fullPath)
-			assert(okRead and type(diskSrc) == "string", "Không đọc được file local " .. fullPath)
-			src = stripBom(diskSrc)
-			chunkName = fullPath
-		else
+		end
+
+		if not src then
 			error("Không tải được từ GitHub và executor không hỗ trợ loadfile/readfile cho: " .. relPath)
 		end
 	end
 
-	local fn, compileErr = loadstring(src, chunkName)
+	local lsFn = resolveLoadstring()
+	assert(typeof(lsFn) == "function", "Executor không hỗ trợ loadstring cho: " .. relPath)
+
+	local fn, compileErr = lsFn(src, chunkName)
 	assert(fn, "Lỗi biên dịch " .. relPath .. ": " .. tostring(compileErr))
 
 	local loaded = fn()
@@ -73,18 +107,44 @@ local function loadModule(relPath: string)
 	return loaded
 end
 
-local StateMod = loadModule("core/State.luau")
-local ThemeMod = loadModule("core/Theme.luau")
-local ComponentsMod = loadModule("ui/Components.luau")
-local WindowMod = loadModule("ui/Window.luau")
-local SidebarMod = loadModule("ui/Sidebar.luau")
-local TrainTab = loadModule("tabs/farm/TrainTab.luau")
-local UpgradeTab = loadModule("tabs/farm/UpgradeTab.luau")
-local SystemTab = loadModule("tabs/SystemTab.luau")
-local UITab = loadModule("tabs/UITab.luau")
-local ThrowTab = loadModule("tabs/throwanimals/ThrowTab.luau")
-local PlayerTab = loadModule("tabs/customers/PlayerTab.luau")
+local function safeLoad(relPath: string)
+	local ok, mod = pcall(loadModule, relPath)
+	if not ok then
+		warn("[DivineHub] safeLoad failed for " .. tostring(relPath) .. ":", tostring(mod))
+		return nil
+	end
+	return mod
+end
+
+local LoaderMod = safeLoad("core/ModuleLoader.luau")
+local loader = (type(LoaderMod) == "table" and type(LoaderMod.new) == "function")
+	and LoaderMod.new({
+		baseUrl = BASE_URL,
+		basePath = BASE_PATH,
+		verboseWarnings = true,
+	})
+	or nil
+
+local function loadRepoModule(relPath: string)
+	if loader and type(loader.load) == "function" then
+		return loader.load(relPath)
+	end
+	return loadModule(relPath)
+end
+
+local StateMod = loadRepoModule("core/State.luau")
+local ThemeMod = loadRepoModule("core/Theme.luau")
+local ComponentsMod = loadRepoModule("ui/Components.luau")
+local WindowMod = loadRepoModule("ui/Window.luau")
+local SidebarMod = loadRepoModule("ui/Sidebar.luau")
+local TrainTab = loadRepoModule("tabs/farm/TrainTab.luau")
+local UpgradeTab = loadRepoModule("tabs/farm/UpgradeTab.luau")
+local SystemTab = loadRepoModule("tabs/SystemTab.luau")
+local UITab = loadRepoModule("tabs/UITab.luau")
+local ThrowTab = loadRepoModule("tabs/throwanimals/ThrowTab.luau")
+local PlayerTab = loadRepoModule("tabs/customers/PlayerTab.luau")
 local AutoTapX2Mod = safeLoad("tabs/farm/AutoTapX2.luau")
+local AutoUpgradeTrainMod = safeLoad("tabs/farm/AutoUpgradeTrain.luau")
 
 local DEFAULT_PALETTE = {
 	Accent = Color3.fromRGB(115, 125, 245),
@@ -264,6 +324,9 @@ local automation: { [string]: any } = {
 }
 if type(AutoTapX2Mod) == "table" then
 	automation.tapX2 = AutoTapX2Mod
+end
+if type(AutoUpgradeTrainMod) == "table" then
+	automation.upgradeTrain = AutoUpgradeTrainMod
 end
 
 local components = (type(ComponentsMod) == "table" and type(ComponentsMod.new) == "function")
@@ -599,7 +662,7 @@ local ctx = {
 	SidebarMod = SidebarMod,
 	applyDimGame = applyDimGame,
 	applyAllStyles = applyAllStyles,
-	loadModule = loadModule,
+	loadModule = loadRepoModule,
 }
 
 local function buildInfoPage(page: Instance, idxTag: string, titleText: string, cardTitle: string, routeId: string)

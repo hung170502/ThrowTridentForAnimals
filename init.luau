@@ -14,7 +14,9 @@ for _, name in ipairs({ "DivineStyleHubUI", "DivineGameDimOverlay" }) do
 	end
 end
 
+-- Module loader: ưu tiên tải từ GitHub Raw của repo hung170502/ThrowTridentForAnimals, có dự phòng local
 local BASE_URL = "https://raw.githubusercontent.com/hung170502/ThrowTridentForAnimals/main/"
+local BASE_PATH = ""
 local moduleCache: { [string]: any } = {}
 
 local function stripBom(text: string): string
@@ -30,83 +32,283 @@ local function stripBom(text: string): string
 	return text
 end
 
-local function compileLua(src: string, chunkName: string)
-	local fn, err = loadstring(src, chunkName)
-	if type(fn) == "function" then
-		return fn
-	end
-	local fn1, err1 = loadstring(src)
-	if type(fn1) == "function" then
-		return fn1
-	end
-	error("Compile lỗi " .. chunkName .. ": " .. tostring(err or err1))
+local function isHtml404(text: string): boolean
+	local head = string.lower(string.sub(text, 1, 160))
+	return string.find(head, "<!doctype", 1, true) ~= nil
+		or string.find(head, "<html", 1, true) ~= nil
+		or string.find(head, "404: not found", 1, true) ~= nil
 end
 
-local function loadRemote(relPath: string)
+local function resolveLoadstring()
+	if typeof(loadstring) == "function" then
+		return loadstring
+	end
+	local envFn = rawget(_G, "getgenv")
+	if typeof(envFn) == "function" then
+		local ok, env = pcall(envFn)
+		if ok and type(env) == "table" and typeof(env.loadstring) == "function" then
+			return env.loadstring
+		end
+	end
+	return nil
+end
+
+local function loadModule(relPath: string)
 	if moduleCache[relPath] ~= nil then
 		return moduleCache[relPath]
 	end
 
+	local src: string?
+	local chunkName = "@" .. relPath
+
 	local okHttp, body = pcall(function()
 		return game:HttpGet(BASE_URL .. relPath .. "?t=" .. tostring(os.clock()))
 	end)
-	assert(okHttp and type(body) == "string" and #body > 0, "HttpGet lỗi: " .. relPath)
-
-	local cleaned = stripBom(body)
-	local head = string.lower(string.sub(cleaned, 1, 160))
-	if string.find(head, "<!doctype", 1, true)
-		or string.find(head, "<html", 1, true)
-		or string.find(head, "404: not found", 1, true) then
-		error("GitHub trả về 404/HTML cho: " .. relPath)
+	if okHttp and type(body) == "string" and #body > 0 then
+		local cleaned = stripBom(body)
+		if not isHtml404(cleaned) then
+			src = cleaned
+		else
+			warn("[DivineHub] HttpGet returned HTML/404 for " .. relPath)
+		end
 	end
 
-	local fn = compileLua(cleaned, "@" .. relPath)
-	local okRun, mod = pcall(fn)
-	assert(okRun, "Runtime lỗi " .. relPath .. ": " .. tostring(mod))
+	if not src then
+		local fullPath = BASE_PATH .. relPath
+		if typeof(readfile) == "function" then
+			local okRead, diskSrc = pcall(readfile, fullPath)
+			if okRead and type(diskSrc) == "string" and #diskSrc > 0 then
+				src = stripBom(diskSrc)
+				chunkName = fullPath
+			end
+		end
 
-	moduleCache[relPath] = mod
-	return mod
+		if not src and typeof(loadfile) == "function" then
+			local fn, err = loadfile(fullPath)
+			assert(fn, "Không thể load module " .. fullPath .. ": " .. tostring(err))
+			local loaded = fn()
+			moduleCache[relPath] = loaded
+			return loaded
+		end
+
+		if not src then
+			error("Không tải được từ GitHub và executor không hỗ trợ loadfile/readfile cho: " .. relPath)
+		end
+	end
+
+	local lsFn = resolveLoadstring()
+	assert(typeof(lsFn) == "function", "Executor không hỗ trợ loadstring cho: " .. relPath)
+
+	local fn, compileErr = lsFn(src, chunkName)
+	assert(fn, "Lỗi biên dịch " .. relPath .. ": " .. tostring(compileErr))
+
+	local loaded = fn()
+	moduleCache[relPath] = loaded
+	return loaded
 end
 
-local function safeLoadRemote(relPath: string)
-	local ok, mod = pcall(loadRemote, relPath)
+local function safeLoad(relPath: string)
+	local ok, mod = pcall(loadModule, relPath)
 	if not ok then
-		warn("[DivineHub] safeLoadRemote failed for " .. relPath .. ":", tostring(mod))
+		warn("[DivineHub] safeLoad failed for " .. tostring(relPath) .. ":", tostring(mod))
 		return nil
 	end
 	return mod
 end
 
-local StateMod = loadRemote("core/State.luau")
-local ThemeMod = loadRemote("core/Theme.luau")
-local HubStatusMod = safeLoadRemote("core/HubStatus.luau")
-local TelemetryLoopMod = safeLoadRemote("jobs/TelemetryLoop.luau")
-local AutoUpgradePenPondMod = safeLoadRemote("tabs/farm/AutoUpgradePenPond.luau")
+local LoaderMod = safeLoad("core/ModuleLoader.luau")
+local loader = (type(LoaderMod) == "table" and type(LoaderMod.new) == "function")
+	and LoaderMod.new({
+		baseUrl = BASE_URL,
+		basePath = BASE_PATH,
+		verboseWarnings = true,
+	})
+	or nil
 
-local SubGroupIconsMod = safeLoadRemote("ui/SubGroupIcons.luau")
-local SidebarIconsMod = safeLoadRemote("assets/SidebarIcons.luau")
-local SidebarZigZagMod = safeLoadRemote("ui/SidebarZigZag.luau")
-local ComponentsMod = loadRemote("ui/Components.luau")
-local WindowMod = loadRemote("ui/Window.luau")
-local SidebarMod = loadRemote("ui/Sidebar.luau")
+local function loadRepoModule(relPath: string)
+	if loader and type(loader.load) == "function" then
+		return loader.load(relPath)
+	end
+	return loadModule(relPath)
+end
 
-local TrainTab = loadRemote("tabs/farm/TrainTab.luau")
-local SystemTab = loadRemote("tabs/SystemTab.luau")
-local UITab = loadRemote("tabs/UITab.luau")
-local ThrowTab = loadRemote("tabs/throwanimals/ThrowTab.luau")
-local PlayerTab = safeLoadRemote("tabs/customers/PlayerTab.luau")
+local StateMod = loadRepoModule("core/State.luau")
+local ThemeMod = loadRepoModule("core/Theme.luau")
+local ComponentsMod = loadRepoModule("ui/Components.luau")
+local WindowMod = loadRepoModule("ui/Window.luau")
+local SidebarMod = loadRepoModule("ui/Sidebar.luau")
+local TrainTab = loadRepoModule("tabs/farm/TrainTab.luau")
+local SystemTab = loadRepoModule("tabs/SystemTab.luau")
+local UITab = loadRepoModule("tabs/UITab.luau")
+local ThrowTab = loadRepoModule("tabs/throwanimals/ThrowTab.luau")
+local PlayerTab = loadRepoModule("tabs/customers/PlayerTab.luau")
+local AutoTapX2Mod = safeLoad("tabs/farm/AutoTapX2.luau")
+local AutoUpgradeTrainMod = safeLoad("tabs/farm/AutoUpgradeTrain.luau")
 
-local AutoTapX2Mod = safeLoadRemote("tabs/farm/AutoTapX2.luau")
-local AutoUpgradeTrainMod = safeLoadRemote("tabs/farm/AutoUpgradeTrain.luau")
+local DEFAULT_PALETTE = {
+	Accent = Color3.fromRGB(115, 125, 245),
+	BgMain = Color3.fromRGB(20, 22, 34),
+	BgSidebar = Color3.fromRGB(16, 18, 28),
+	BgCard = Color3.fromRGB(28, 31, 46),
+	BgControl = Color3.fromRGB(38, 42, 62),
+	ActiveTabBg = Color3.fromRGB(46, 50, 74),
+	OrbB = Color3.fromRGB(115, 125, 245),
+	Line = Color3.fromRGB(54, 60, 86),
+	Text = Color3.fromRGB(238, 241, 255),
+	Muted = Color3.fromRGB(152, 160, 192),
+}
+
+local function normalizePalette(pal)
+	if type(pal) ~= "table" then
+		return table.clone(DEFAULT_PALETTE)
+	end
+	local out = table.clone(pal)
+	for k, v in pairs(DEFAULT_PALETTE) do
+		if typeof(out[k]) ~= "Color3" then
+			out[k] = v
+		end
+	end
+	return out
+end
+
+local function safeLerp(c1, c2, alpha: number): Color3
+	local a = (typeof(c1) == "Color3") and c1 or Color3.fromRGB(54, 60, 86)
+	local b = (typeof(c2) == "Color3") and c2 or Color3.fromRGB(152, 160, 192)
+	return a:Lerp(b, alpha)
+end
+
+local function resolveBasePalette(st, themeModule)
+	local mod = themeModule or ThemeMod
+	if type(mod) == "table" and type(mod.getActivePalette) == "function" then
+		local ok, pal = pcall(mod.getActivePalette, st)
+		if ok and type(pal) == "table" then
+			return normalizePalette(pal)
+		end
+	elseif type(mod) == "table" and type(mod.Palettes) == "table" then
+		local idx = (type(st) == "table" and tonumber(st.paletteIndex)) or 1
+		return normalizePalette(mod.Palettes[idx] or mod.Palettes[1] or DEFAULT_PALETTE)
+	end
+	return table.clone(DEFAULT_PALETTE)
+end
+
+local function adjustTone(col: Color3, tone: number, surfaceFactor: number?): Color3
+	if typeof(col) ~= "Color3" or type(tone) ~= "number" or tone == 0 then
+		return col
+	end
+	local h, s, v = col:ToHSV()
+	local t = math.clamp(tone, -100, 100) / 100
+	local factor = surfaceFactor or 1
+
+	if t < 0 then
+		local amt = (-t) * factor
+		return Color3.fromHSV(
+			h,
+			math.clamp(s + amt * 0.16, 0, 1),
+			math.clamp(v * (1 - amt * 0.35), 0.10, 1)
+		)
+	else
+		local amt = t * factor
+		return Color3.fromHSV(
+			h,
+			math.clamp(s * (1 - amt * 0.18), 0.14, 1),
+			math.clamp(v + (1 - v) * (amt * 0.42), 0, 0.90)
+		)
+	end
+end
+
+local function getTonedPalette(st, themeModule)
+	local base = resolveBasePalette(st, themeModule)
+	local tone = (type(st) == "table" and tonumber(st.hueTone)) or 0
+	if tone == 0 then
+		return base
+	end
+
+	local out = table.clone(base)
+	if typeof(out.Accent) == "Color3" then out.Accent = adjustTone(out.Accent, tone, 1.0) end
+	if typeof(out.BgMain) == "Color3" then out.BgMain = adjustTone(out.BgMain, tone, 0.75) end
+	if typeof(out.BgSidebar) == "Color3" then out.BgSidebar = adjustTone(out.BgSidebar, tone, 0.75) end
+	if typeof(out.BgCard) == "Color3" then out.BgCard = adjustTone(out.BgCard, tone, 0.75) end
+	if typeof(out.BgControl) == "Color3" then out.BgControl = adjustTone(out.BgControl, tone, 0.75) end
+	if typeof(out.Line) == "Color3" then out.Line = adjustTone(out.Line, tone, 0.65) end
+	return normalizePalette(out)
+end
+
+local function safeWindowNew(pg, st)
+	local mod = WindowMod or rawget(_G, "WindowMod")
+	if type(mod) == "table" and type(mod.new) == "function" then
+		local ok, res = pcall(mod.new, pg, st)
+		if ok and type(res) == "table" then
+			return res
+		end
+		warn("[DivineHub] WindowMod.new failed:", tostring(res))
+	end
+	return { mainFrame = nil, navScroll = nil, contentScroll = nil }
+end
+
+local function safeSidebarNew(navScroll, contentScroll)
+	local mod = SidebarMod or rawget(_G, "SidebarMod")
+	if type(mod) == "table" and type(mod.new) == "function" then
+		local ok, res = pcall(mod.new, navScroll, contentScroll)
+		if ok and type(res) == "table" then
+			return res
+		end
+		warn("[DivineHub] SidebarMod.new failed:", tostring(res))
+	end
+
+	local fallbackPages = {}
+	return {
+		navButtons = {},
+		routePages = fallbackPages,
+		activeRoute = "Server",
+		createRoutePage = function(routeId: string)
+			local f = Instance.new("Frame")
+			f.Name = tostring(routeId) .. "Page"
+			f.BackgroundTransparency = 1
+			f.Size = UDim2.new(1, 0, 0, 0)
+			f.AutomaticSize = Enum.AutomaticSize.Y
+			if typeof(contentScroll) == "Instance" then
+				f.Parent = contentScroll
+			end
+			fallbackPages[routeId] = f
+			return f
+		end,
+		createMainNavItem = function(_routeId: string, titleText: string, _iconKey: string, order: number)
+			local b = Instance.new("TextButton")
+			b.LayoutOrder = order
+			b.Size = UDim2.new(1, -16, 0, 34)
+			b.Text = tostring(titleText or "")
+			b.TextColor3 = Color3.fromRGB(238, 241, 255)
+			b.BackgroundColor3 = Color3.fromRGB(38, 42, 62)
+			b.BorderSizePixel = 0
+			if typeof(navScroll) == "Instance" then
+				b.Parent = navScroll
+			end
+			return b
+		end,
+		createSubNavItem = function(_routeId: string, labelText: string, _parentGroup: string, order: number)
+			local b = Instance.new("TextButton")
+			b.LayoutOrder = order
+			b.Size = UDim2.new(1, -16, 0, 28)
+			b.Text = "  • " .. tostring(labelText or "")
+			b.TextColor3 = Color3.fromRGB(180, 190, 220)
+			b.BackgroundColor3 = Color3.fromRGB(28, 31, 46)
+			b.BorderSizePixel = 0
+			if typeof(navScroll) == "Instance" then
+				b.Parent = navScroll
+			end
+			return b
+		end,
+		connectZigZagLines = function() end,
+		setGroupExpanded = function() end,
+		collapseOtherGroups = function() end,
+		toggleGroup = function() return true end,
+	}
+end
 
 local state = (type(StateMod) == "table" and type(StateMod.state) == "table") and StateMod.state or {}
-state.autoUpgradePen = (type(state.autoUpgradePen) == "boolean") and state.autoUpgradePen or false
-state.autoUpgradePond = (type(state.autoUpgradePond) == "boolean") and state.autoUpgradePond or false
-state.autoUpgradeTrain = (type(state.autoUpgradeTrain) == "boolean") and state.autoUpgradeTrain or false
-state.autoThrowEnabled = (type(state.autoThrowEnabled) == "boolean") and state.autoThrowEnabled or false
-state.autoCrackReveal = (state.autoCrackReveal == nil) and true or state.autoCrackReveal
-state.autoDigSpace = (state.autoDigSpace == nil) and true or state.autoDigSpace
-state.autoTeleportToLaunch = (state.autoTeleportToLaunch == nil) and true or state.autoTeleportToLaunch
+if type(state.autoUpgradePen) ~= "boolean" then state.autoUpgradePen = false end
+if type(state.autoUpgradePond) ~= "boolean" then state.autoUpgradePond = false end
+if type(state.autoUpgradeTrain) ~= "boolean" then state.autoUpgradeTrain = false end
 
 local applyDimGame = function() end
 if type(ThemeMod) == "table" and type(ThemeMod.createDimOverlay) == "function" then
@@ -116,88 +318,62 @@ if type(ThemeMod) == "table" and type(ThemeMod.createDimOverlay) == "function" t
 	end
 end
 
-local function getPalette()
-	if type(ThemeMod) == "table" and type(ThemeMod.getTonedPalette) == "function" then
-		return ThemeMod.getTonedPalette(state, ThemeMod)
-	end
-	return ThemeMod.DEFAULT_PALETTE
+local automation: { [string]: any } = {
+	remotes = remotes,
+}
+if type(AutoTapX2Mod) == "table" then
+	automation.tapX2 = AutoTapX2Mod
+end
+if type(AutoUpgradeTrainMod) == "table" then
+	automation.upgradeTrain = AutoUpgradeTrainMod
 end
 
 local components = (type(ComponentsMod) == "table" and type(ComponentsMod.new) == "function")
-	and ComponentsMod.new(getPalette, SubGroupIconsMod)
+	and ComponentsMod.new(function()
+		return getTonedPalette(state, ThemeMod)
+	end)
 	or {}
 
-local window = WindowMod.new(playerGui, state)
-local sidebar = (type(SidebarMod.new) == "function")
-	and SidebarMod.new(window.navScroll, window.contentScroll, nil, {
-		SidebarIcons = SidebarIconsMod,
-		SidebarZigZag = SidebarZigZagMod,
-	})
-	or nil
+local window = safeWindowNew(playerGui, state)
+local sidebar = safeSidebarNew(window and window.navScroll, window and window.contentScroll)
 
-local hubStatus = (type(HubStatusMod) == "table" and type(HubStatusMod.new) == "function")
-	and HubStatusMod.new(window, state, getPalette)
-	or nil
-
-local trainRefs, throwRefs, systemRefs, uiRefs, playerRefs
-local isProgrammaticScroll = false
-
-local function applyAllStyles()
-	if type(ThemeMod) == "table" and type(ThemeMod.applyHubStyles) == "function" then
-		ThemeMod.applyHubStyles({
-			state = state,
-			themeMod = ThemeMod,
-			window = window,
-			sidebar = sidebar,
-			components = components,
-			hubStatus = hubStatus,
-			refs = {
-				train = trainRefs,
-				throw = throwRefs,
-				player = playerRefs,
-				system = systemRefs,
-				ui = uiRefs,
-			},
-		})
-	end
+if window and typeof(window.statusPill) == "Instance" and window.statusPill:IsA("TextLabel") then
+	local pill = window.statusPill :: TextLabel
+	pill.AutomaticSize = Enum.AutomaticSize.X
+	pill.TextTruncate = Enum.TextTruncate.None
+	pill.TextWrapped = false
 end
 
-local ctx = {
-	state = state,
-	theme = ThemeMod,
-	automation = {
-		remotes = remotes,
-		tapX2 = AutoTapX2Mod,
-		upgradeTrain = AutoUpgradeTrainMod,
-	},
-	components = components,
-	window = window,
-	sidebar = sidebar,
-	SidebarMod = SidebarMod,
-	applyDimGame = applyDimGame,
-	applyAllStyles = applyAllStyles,
-	loadModule = loadRemote,
-	setHubStatus = function(text: string?, active: boolean?)
-		if hubStatus and type(hubStatus.setOverride) == "function" then
-			hubStatus.setOverride(text, active)
-		elseif window and typeof(window.statusPill) == "Instance" and window.statusPill:IsA("TextLabel") then
-			local pal = getPalette()
-			local pill = window.statusPill :: TextLabel
-			if type(text) == "string" and text ~= "" then
-				pill.Text = text
-				pill.TextColor3 = (active == true) and pal.Accent or pal.Muted
-			else
-				pill.Text = (state.autoThrowEnabled and "AUTO THROW: ON")
-					or (state.autoTrainEnabled and "AUTO TRAIN: ON")
-					or "IDLE"
-				pill.TextColor3 = (state.autoThrowEnabled or state.autoTrainEnabled) and pal.Accent or pal.Muted
-			end
-		end
-	end,
-}
+local overrideHubStatusText: string? = nil
+local overrideHubStatusActive: boolean? = nil
 
-if hubStatus then
-	hubStatus.render()
+local function renderHubStatus()
+	if not (window and typeof(window.statusPill) == "Instance" and window.statusPill:IsA("TextLabel")) then
+		return
+	end
+	local pill = window.statusPill :: TextLabel
+	local pal = getTonedPalette(state, ThemeMod)
+
+	if overrideHubStatusText and overrideHubStatusText ~= "" then
+		pill.Text = overrideHubStatusText
+		pill.TextColor3 = (overrideHubStatusActive == true) and pal.Accent or pal.Muted
+		return
+	end
+
+	if state and state.autoThrowEnabled then
+		pill.Text = "AUTO THROW: ON"
+		pill.TextColor3 = pal.Accent
+		return
+	end
+
+	if state and state.autoTrainEnabled then
+		pill.Text = "AUTO TRAIN: ON"
+		pill.TextColor3 = pal.Accent
+		return
+	end
+
+	pill.Text = "IDLE"
+	pill.TextColor3 = pal.Muted
 end
 
 local homePage = sidebar.createRoutePage("Home")
@@ -225,26 +401,273 @@ if type(sidebar.setGroupExpanded) == "function" then
 	pcall(sidebar.setGroupExpanded, "System", true)
 end
 
+local trainRefs, throwRefs, systemRefs, uiRefs, playerRefs
+local isProgrammaticScroll = false
+
+local function applyNavSelectionStyles(pal)
+	pal = normalizePalette(pal)
+	if not sidebar or type(sidebar.navButtons) ~= "table" then
+		return
+	end
+	local activeNav = sidebar.navButtons[sidebar.activeRoute]
+	local activeParentGroup = activeNav and activeNav.parentGroup or nil
+
+	for rId, item in pairs(sidebar.navButtons) do
+		if type(item) == "table" then
+			local selected = (sidebar.activeRoute == rId)
+			if item.isSub then
+				if item.ringOuter then item.ringOuter.BackgroundColor3 = pal.BgSidebar end
+				if item.ringStroke then
+					item.ringStroke.Color = selected and Color3.fromRGB(255, 255, 255) or safeLerp(pal.Line, pal.Muted, 0.35)
+					item.ringStroke.Thickness = selected and 1.6 or 1.25
+				end
+				if item.centerDot then
+					item.centerDot.Visible = true
+					item.centerDot.BackgroundColor3 = selected and Color3.fromRGB(255, 255, 255) or safeLerp(pal.Muted, pal.Text, 0.3)
+					item.centerDot.Size = selected and UDim2.fromOffset(6, 6) or UDim2.fromOffset(4, 4)
+				end
+				if item.label then
+					item.label.TextColor3 = selected and pal.Text or safeLerp(pal.Muted, pal.Text, 0.58)
+					item.label.Font = selected and Enum.Font.GothamBold or Enum.Font.GothamMedium
+				end
+			else
+				local groupActive = selected or (activeParentGroup == rId)
+				if item.button then
+					item.button.BackgroundColor3 = groupActive and pal.ActiveTabBg or Color3.fromRGB(0, 0, 0)
+					item.button.BackgroundTransparency = groupActive and 0.04 or 1
+				end
+				if item.bar then
+					item.bar.Visible = groupActive
+					item.bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+				end
+				local fg = groupActive and pal.Text or safeLerp(pal.Muted, pal.Text, 0.55)
+				if type(item.setIconColor) == "function" then
+					pcall(item.setIconColor, fg)
+				end
+				if item.label then
+					item.label.TextColor3 = fg
+					item.label.Font = Enum.Font.GothamMedium
+				end
+				if item.arrow then
+					item.arrow.TextColor3 = pal.Muted
+				end
+			end
+		end
+	end
+end
+
+local function applyAllStyles()
+	local ok, err = pcall(function()
+		local pal = getTonedPalette(state, ThemeMod)
+		local opacity = tonumber(state and state.opacityPercent) or 100
+		local transp = math.clamp((100 - opacity) / 100, 0, 0.55)
+
+		if window and window.mainFrame then
+			window.mainFrame.BackgroundColor3 = pal.BgMain
+			window.mainFrame.BackgroundTransparency = transp
+			if window.mainStroke then
+				window.mainStroke.Color = pal.Line
+			end
+		end
+
+		if window and window.sidebar then
+			window.sidebar.BackgroundColor3 = pal.BgSidebar
+			window.sidebar.BackgroundTransparency = math.clamp(transp + 0.01, 0, 0.6)
+			if window.sideRightBorder then
+				window.sideRightBorder.BackgroundColor3 = pal.Line
+			end
+		end
+
+		if window and window.logoBadge then
+			window.logoBadge.BackgroundColor3 = pal.OrbB
+			if window.logoCutout then window.logoCutout.BackgroundColor3 = pal.BgSidebar end
+			if window.cutoutStroke then window.cutoutStroke.Color = pal.BgCard end
+			if window.logoGlyph then window.logoGlyph.TextColor3 = pal.Text end
+			if window.brandTitle then window.brandTitle.TextColor3 = pal.Text end
+			if window.brandSub then window.brandSub.TextColor3 = pal.Muted end
+		end
+
+		if window and window.searchWrap then
+			window.searchWrap.BackgroundColor3 = pal.BgCard
+			if window.searchStroke then window.searchStroke.Color = pal.Line end
+			if window.searchIconParts then
+				for _, s in ipairs(window.searchIconParts.strokes or {}) do
+					s.Color = pal.Muted
+				end
+				for _, f in ipairs(window.searchIconParts.fills or {}) do
+					f.BackgroundColor3 = pal.Muted
+				end
+			end
+			if window.searchBox then
+				window.searchBox.TextColor3 = pal.Text
+				window.searchBox.PlaceholderColor3 = pal.Muted
+			end
+		end
+
+		if window and window.topBar then
+			window.topBar.BackgroundTransparency = 1
+			if window.topDivider then window.topDivider.BackgroundColor3 = pal.Line end
+			if window.pageTitleLabel then window.pageTitleLabel.TextColor3 = pal.Text end
+			if window.statusPill then
+				window.statusPill.BackgroundColor3 = pal.BgCard
+				renderHubStatus()
+			end
+			if window.collapseBtn then
+				window.collapseBtn.BackgroundColor3 = pal.BgControl
+				window.collapseBtn.TextColor3 = pal.Text
+			end
+		end
+
+		applyNavSelectionStyles(pal)
+
+		if sidebar and type(sidebar.connectZigZagLines) == "function" then
+			pcall(sidebar.connectZigZagLines, safeLerp(pal.Line, pal.Muted, 0.2))
+		end
+
+		if type(components) == "table" then
+			for _, hTag in ipairs(components.headerTags or {}) do
+				if hTag then hTag.TextColor3 = pal.Muted end
+			end
+			for _, hTitle in ipairs(components.headerTitles or {}) do
+				if hTitle then hTitle.TextColor3 = pal.Text end
+			end
+			for _, cardBundle in ipairs(components.cardBundles or {}) do
+				if type(cardBundle) == "table" then
+					if cardBundle.card then
+						cardBundle.card.BackgroundColor3 = pal.BgCard
+						cardBundle.card.BackgroundTransparency = math.clamp(transp + 0.03, 0, 0.6)
+					end
+					if cardBundle.stroke then cardBundle.stroke.Color = pal.Line end
+					if cardBundle.grip then cardBundle.grip.TextColor3 = pal.Muted end
+					if cardBundle.lbl then cardBundle.lbl.TextColor3 = pal.Text end
+					if cardBundle.div then cardBundle.div.BackgroundColor3 = pal.Line end
+				end
+			end
+
+			for _, tItem in ipairs(components.toggleRegistry or {}) do
+				if type(tItem) == "table" then
+					if tItem.label then tItem.label.TextColor3 = pal.Text end
+					if type(tItem.paint) == "function" then
+						pcall(tItem.paint, pal.Accent, pal.BgControl)
+					end
+				end
+			end
+
+			for _, sItem in ipairs(components.sliderRegistry or {}) do
+				if type(sItem) == "table" then
+					if sItem.label then sItem.label.TextColor3 = pal.Text end
+					if sItem.track then sItem.track.BackgroundColor3 = pal.BgControl end
+					if sItem.fill then sItem.fill.BackgroundColor3 = pal.Accent end
+					if sItem.valBox then
+						sItem.valBox.BackgroundColor3 = pal.BgControl
+						sItem.valBox.TextColor3 = pal.Text
+					end
+					if sItem.valStroke then sItem.valStroke.Color = pal.Line end
+				end
+			end
+
+			for _, kItem in ipairs(components.keybindRegistry or {}) do
+				if type(kItem) == "table" then
+					if kItem.label then kItem.label.TextColor3 = pal.Text end
+					if kItem.btn then
+						kItem.btn.BackgroundColor3 = pal.BgControl
+						kItem.btn.TextColor3 = pal.Text
+					end
+					if kItem.stroke then kItem.stroke.Color = pal.Line end
+				end
+			end
+		end
+
+		if trainRefs and type(trainRefs.infoCells) == "table" then
+			for _, infoCell in ipairs(trainRefs.infoCells) do
+				if infoCell then infoCell.TextColor3 = pal.Text end
+			end
+		end
+
+		if throwRefs and type(throwRefs.infoCells) == "table" then
+			for _, infoCell in ipairs(throwRefs.infoCells) do
+				if infoCell then infoCell.TextColor3 = pal.Text end
+			end
+		end
+
+		if playerRefs and type(playerRefs.applyTheme) == "function" then
+			pcall(playerRefs.applyTheme)
+		end
+
+		if systemRefs and type(systemRefs.applyTheme) == "function" then
+			pcall(systemRefs.applyTheme)
+		end
+
+		if uiRefs and type(uiRefs.swatchCards) == "table" then
+			for _, sw in ipairs(uiRefs.swatchCards) do
+				if type(sw) == "table" then
+					local chosen = (sw.index == (state and state.paletteIndex))
+					if sw.btn then
+						sw.btn.BackgroundColor3 = pal.BgCard
+						sw.btn.BackgroundTransparency = math.clamp(transp + 0.02, 0, 0.58)
+					end
+					if sw.stroke then
+						sw.stroke.Color = chosen and pal.Text or pal.Line
+						sw.stroke.Thickness = chosen and 1.6 or 1
+					end
+					if sw.label then
+						sw.label.TextColor3 = chosen and pal.Text or pal.Muted
+					end
+				end
+			end
+		end
+	end)
+
+	if not ok then
+		warn("[DivineHub] applyAllStyles caught error:", tostring(err))
+	end
+end
+
+local ctx = {
+	state = state,
+	theme = ThemeMod,
+	automation = automation,
+	components = components,
+	window = window,
+	sidebar = sidebar,
+	SidebarMod = SidebarMod,
+	applyDimGame = applyDimGame,
+	applyAllStyles = applyAllStyles,
+	loadModule = loadRepoModule,
+	setHubStatus = function(text: string?, active: boolean?)
+		if text and text ~= "" then
+			overrideHubStatusText = text
+			overrideHubStatusActive = (active == true)
+		else
+			overrideHubStatusText = nil
+			overrideHubStatusActive = nil
+		end
+		renderHubStatus()
+	end,
+}
+
+renderHubStatus()
+
 local function buildInfoPage(page: Instance, idxTag: string, titleText: string, cardTitle: string, routeId: string)
 	if type(components) == "table" then
 		if type(components.createSectionHeader) == "function" then
-			pcall(components.createSectionHeader, page, idxTag, titleText, 1)
+			local okH, errH = pcall(components.createSectionHeader, page, idxTag, titleText, 1)
+			if not okH then warn("[DivineHub] createSectionHeader failed:", tostring(errH)) end
 		end
 		if type(components.createSubGroupCard) == "function" then
-			pcall(components.createSubGroupCard, page, cardTitle, 2, routeId)
+			local okC, errC = pcall(components.createSubGroupCard, page, cardTitle, 2, routeId)
+			if not okC then warn("[DivineHub] createSubGroupCard failed:", tostring(errC)) end
 		end
 	end
 end
 
 buildInfoPage(homePage, "01", "NHÀ", "TỔNG QUAN", "Home")
 buildInfoPage(stealPage, "02", "TRỘM", "CHỨC NĂNG TRỘM", "Steal")
-buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
 
 if type(ThrowTab) == "table" and type(ThrowTab.build) == "function" then
 	local okTh, resTh = pcall(ThrowTab.build, stealPage, ctx)
 	if okTh then
 		throwRefs = resTh
-		ctx.throwRefs = resTh
 	else
 		warn("[DivineHub] ThrowTab.build failed:", tostring(resTh))
 	end
@@ -259,11 +682,14 @@ if type(TrainTab) == "table" and type(TrainTab.build) == "function" then
 	end
 end
 
+buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
+
 if type(PlayerTab) == "table" and type(PlayerTab.build) == "function" then
 	local okP, resP = pcall(PlayerTab.build, playerPage, ctx)
 	if okP then
 		playerRefs = resP
 	else
+		warn("[DivineHub] PlayerTab.build failed:", tostring(resP))
 		buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player")
 	end
 else
@@ -304,7 +730,8 @@ local function scrollToSystemSection(targetKey: string)
 			local sec = systemRefs and systemRefs.sections and systemRefs.sections[targetKey]
 			if sec and sec.AbsolutePosition and scroll.AbsolutePosition then
 				local deltaY = sec.AbsolutePosition.Y - scroll.AbsolutePosition.Y
-				scroll.CanvasPosition = Vector2.new(0, math.max(0, scroll.CanvasPosition.Y + deltaY - 8))
+				local targetY = math.max(0, scroll.CanvasPosition.Y + deltaY - 8)
+				scroll.CanvasPosition = Vector2.new(0, targetY)
 			end
 		end
 		task.wait(0.05)
@@ -313,8 +740,12 @@ local function scrollToSystemSection(targetKey: string)
 end
 
 local function selectRoute(routeId: string)
-	if routeId == "Train" then routeId = "Farm" end
-	if routeId == "System" then routeId = "Server" end
+	if routeId == "Train" then
+		routeId = "Farm"
+	end
+	if routeId == "System" then
+		routeId = "Server"
+	end
 
 	local isSystemGroup = (routeId == "Server" or routeId == "Webhook" or routeId == "Optimize" or routeId == "UI" or routeId == "Config")
 	local pageKey = isSystemGroup and "System" or routeId
@@ -327,7 +758,9 @@ local function selectRoute(routeId: string)
 	end
 
 	if isSystemGroup then
-		if type(sidebar.setGroupExpanded) == "function" then pcall(sidebar.setGroupExpanded, "System", true) end
+		if type(sidebar.setGroupExpanded) == "function" then
+			pcall(sidebar.setGroupExpanded, "System", true)
+		end
 	elseif type(sidebar.collapseOtherGroups) == "function" then
 		pcall(sidebar.collapseOtherGroups, nil)
 	end
@@ -338,32 +771,41 @@ local function selectRoute(routeId: string)
 	end
 
 	applyAllStyles()
-	if isSystemGroup then scrollToSystemSection(routeId) end
+
+	if isSystemGroup then
+		scrollToSystemSection(routeId)
+	end
 end
 
 local systemOrderKeys = { "Server", "Webhook", "Optimize", "UI", "Config" }
 if window and typeof(window.contentScroll) == "Instance" then
 	window.contentScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		if isProgrammaticScroll or not sysPage.Visible or not systemRefs or not systemRefs.sections then return end
+		if isProgrammaticScroll or not sysPage.Visible or not systemRefs or not systemRefs.sections then
+			return
+		end
 		local scroll = window.contentScroll
 		local scrollTop = scroll.AbsolutePosition.Y + 24
 		local matchedKey = "Server"
+
 		for _, key in ipairs(systemOrderKeys) do
 			local sec = systemRefs.sections[key]
 			if sec and sec.Visible and sec.AbsolutePosition.Y <= scrollTop then
 				matchedKey = key
 			end
 		end
+
 		if sidebar.activeRoute ~= matchedKey then
 			sidebar.activeRoute = matchedKey
-			ThemeMod.applyNavSelectionStyles(sidebar, getPalette())
+			applyNavSelectionStyles(getTonedPalette(state, ThemeMod))
 		end
 	end)
 end
 
 local function bindClick(btn, routeId: string)
 	if typeof(btn) == "Instance" and btn:IsA("GuiButton") then
-		btn.MouseButton1Click:Connect(function() selectRoute(routeId) end)
+		btn.MouseButton1Click:Connect(function()
+			selectRoute(routeId)
+		end)
 	end
 end
 
@@ -393,7 +835,9 @@ if window and typeof(window.searchBox) == "Instance" and window.searchBox:IsA("T
 			local kw = string.lower(tostring(entry.keyword or ""))
 			local matched = string.find(kw, q, 1, true) ~= nil
 			if entry.widget then entry.widget.Visible = matched end
-			if matched and not firstMatchRoute then firstMatchRoute = entry.routeId end
+			if matched and not firstMatchRoute then
+				firstMatchRoute = entry.routeId
+			end
 		end
 		if firstMatchRoute and sidebar.activeRoute ~= firstMatchRoute then
 			selectRoute(firstMatchRoute)
@@ -402,7 +846,9 @@ if window and typeof(window.searchBox) == "Instance" and window.searchBox:IsA("T
 end
 
 UserInputService.InputBegan:Connect(function(input, gp)
-	if gp then return end
+	if gp then
+		return
+	end
 	if input.UserInputType == Enum.UserInputType.Keyboard and state.toggleKey and input.KeyCode == state.toggleKey then
 		if window and window.mainFrame then
 			window.mainFrame.Visible = not window.mainFrame.Visible
@@ -412,31 +858,39 @@ end)
 
 selectRoute("Server")
 
-local upgradePenPond = (type(AutoUpgradePenPondMod) == "table" and type(AutoUpgradePenPondMod.new) == "function")
-	and AutoUpgradePenPondMod.new(state, (type(StateMod) == "table" and tonumber(StateMod.DEFAULT_UPGRADE_COOLDOWN)) or 2)
-	or nil
-
-local telemetryLoop = (type(TelemetryLoopMod) == "table" and type(TelemetryLoopMod.new) == "function")
-	and TelemetryLoopMod.new(
-		(type(StateMod) == "table" and tonumber(StateMod.DEFAULT_TRAIN_INTERVAL)) or 0.5,
-		function()
-			if throwRefs and type(throwRefs.refreshTelemetry) == "function" then
-				pcall(throwRefs.refreshTelemetry)
-			end
-			if hubStatus then
-				hubStatus.render()
-			end
+-- Telemetry nền nhẹ (không chồng loop Auto Train với TrainTab)
+task.spawn(function()
+	while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
+		if throwRefs and type(throwRefs.refreshTelemetry) == "function" then
+			pcall(throwRefs.refreshTelemetry)
 		end
-	)
-	or nil
+		renderHubStatus()
+		task.wait((type(StateMod) == "table" and tonumber(StateMod.DEFAULT_TRAIN_INTERVAL)) or 0.5)
+	end
+end)
 
-if window and typeof(window.screenGui) == "Instance" then
-	window.screenGui.Destroying:Connect(function()
-		if telemetryLoop then pcall(telemetryLoop.stop) end
-		if upgradePenPond then pcall(upgradePenPond.stop) end
-		if throwRefs and type(throwRefs.destroy) == "function" then pcall(throwRefs.destroy) end
-	end)
-end
+-- Upgrade Pen/Pond theo attribute Pen hiện tại
+local penUpgradeRemote = ReplicatedStorage:FindFirstChild("PenUpgrade") and ReplicatedStorage.PenUpgrade:FindFirstChild("PenAction")
+local pondUpgradeRemote = ReplicatedStorage:FindFirstChild("PondUpgrade") and ReplicatedStorage.PondUpgrade:FindFirstChild("PondAction")
 
-if telemetryLoop then telemetryLoop.start() end
-if upgradePenPond then upgradePenPond.start() end
+task.spawn(function()
+	while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
+		local penIdx = tonumber(localPlayer:GetAttribute("Pen")) or 1
+		local wantPen = (state and (state.autoUpgradePen or state.autoUpgradeAll)) == true
+		local wantPond = (state and (state.autoUpgradePond or state.autoUpgradeAll)) == true
+
+		if wantPen and penUpgradeRemote and penUpgradeRemote:IsA("RemoteEvent") then
+			pcall(function()
+				penUpgradeRemote:FireServer(penIdx)
+			end)
+		end
+
+		if wantPond and pondUpgradeRemote and pondUpgradeRemote:IsA("RemoteEvent") then
+			pcall(function()
+				pondUpgradeRemote:FireServer(penIdx)
+			end)
+		end
+
+		task.wait(2)
+	end
+end)

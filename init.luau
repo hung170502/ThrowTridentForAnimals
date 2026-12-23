@@ -337,6 +337,45 @@ local components = (type(ComponentsMod) == "table" and type(ComponentsMod.new) =
 local window = safeWindowNew(playerGui, state)
 local sidebar = safeSidebarNew(window and window.navScroll, window and window.contentScroll)
 
+if window and typeof(window.statusPill) == "Instance" and window.statusPill:IsA("TextLabel") then
+	local pill = window.statusPill :: TextLabel
+	pill.AutomaticSize = Enum.AutomaticSize.X
+	pill.TextTruncate = Enum.TextTruncate.None
+	pill.TextWrapped = false
+end
+
+local overrideHubStatusText: string? = nil
+local overrideHubStatusActive: boolean? = nil
+
+local function renderHubStatus()
+	if not (window and typeof(window.statusPill) == "Instance" and window.statusPill:IsA("TextLabel")) then
+		return
+	end
+	local pill = window.statusPill :: TextLabel
+	local pal = getTonedPalette(state, ThemeMod)
+
+	if overrideHubStatusText and overrideHubStatusText ~= "" then
+		pill.Text = overrideHubStatusText
+		pill.TextColor3 = (overrideHubStatusActive == true) and pal.Accent or pal.Muted
+		return
+	end
+
+	if state and state.autoThrowEnabled then
+		pill.Text = "AUTO THROW: ON"
+		pill.TextColor3 = pal.Accent
+		return
+	end
+
+	if state and state.autoTrainEnabled then
+		pill.Text = "AUTO TRAIN: ON"
+		pill.TextColor3 = pal.Accent
+		return
+	end
+
+	pill.Text = "IDLE"
+	pill.TextColor3 = pal.Muted
+end
+
 local homePage = sidebar.createRoutePage("Home")
 local stealPage = sidebar.createRoutePage("Steal")
 local farmPage = sidebar.createRoutePage("Farm")
@@ -471,8 +510,7 @@ local function applyAllStyles()
 			if window.pageTitleLabel then window.pageTitleLabel.TextColor3 = pal.Text end
 			if window.statusPill then
 				window.statusPill.BackgroundColor3 = pal.BgCard
-				local activeFlag = (state and (state.autoTrainEnabled or state.autoThrowEnabled or state.autoUpgradePen or state.autoUpgradePond or state.autoUpgradeTrain or state.autoUpgradeAll)) and true or false
-				window.statusPill.TextColor3 = activeFlag and pal.Accent or pal.Muted
+				renderHubStatus()
 			end
 			if window.collapseBtn then
 				window.collapseBtn.BackgroundColor3 = pal.BgControl
@@ -596,7 +634,19 @@ local ctx = {
 	applyDimGame = applyDimGame,
 	applyAllStyles = applyAllStyles,
 	loadModule = loadRepoModule,
+	setHubStatus = function(text: string?, active: boolean?)
+		if text and text ~= "" then
+			overrideHubStatusText = text
+			overrideHubStatusActive = (active == true)
+		else
+			overrideHubStatusText = nil
+			overrideHubStatusActive = nil
+		end
+		renderHubStatus()
+	end,
 }
+
+renderHubStatus()
 
 local function buildInfoPage(page: Instance, idxTag: string, titleText: string, cardTitle: string, routeId: string)
 	if type(components) == "table" then
@@ -814,6 +864,7 @@ task.spawn(function()
 		if throwRefs and type(throwRefs.refreshTelemetry) == "function" then
 			pcall(throwRefs.refreshTelemetry)
 		end
+		renderHubStatus()
 		task.wait((type(StateMod) == "table" and tonumber(StateMod.DEFAULT_TRAIN_INTERVAL)) or 0.5)
 	end
 end)

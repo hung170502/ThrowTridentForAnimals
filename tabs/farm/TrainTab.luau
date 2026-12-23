@@ -165,7 +165,10 @@ function TrainTab.build(parentPage: Instance, ctx: any)
 	local upgLoopToken = 0
 
 	local function setStatus(text: string)
-		if statusPill then
+		if ctx and type(ctx.setHubStatus) == "function" then
+			local active = state and state.autoTrainEnabled == true
+			ctx.setHubStatus(active and "AUTO TRAIN: ON" or (text or "IDLE"), active)
+		elseif statusPill then
 			(statusPill :: TextLabel).Text = text
 		end
 	end

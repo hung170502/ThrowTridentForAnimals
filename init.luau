@@ -153,13 +153,21 @@ local SidebarMod = loadRepoModule("ui/Sidebar.luau")
 local SidebarIconsMod = safeLoad("assets/SidebarIcons.luau")
 local SidebarZigZagMod = safeLoad("ui/SidebarZigZag.luau")
 local SubGroupIconsMod = safeLoad("ui/SubGroupIcons.luau")
+
 local TrainTab = loadRepoModule("tabs/farm/TrainTab.luau")
 local SystemTab = loadRepoModule("tabs/SystemTab.luau")
 local UITab = loadRepoModule("tabs/UITab.luau")
 local ThrowTab = loadRepoModule("tabs/throwanimals/ThrowTab.luau")
 local PlayerTab = safeLoad("tabs/customers/PlayerTab.luau")
+
 local AutoTapX2Mod = safeLoad("tabs/farm/AutoTapX2.luau")
 local AutoUpgradeTrainMod = safeLoad("tabs/farm/AutoUpgradeTrain.luau")
+local AutoUpgradePenPondMod = safeLoad("tabs/farm/AutoUpgradePenPond.luau")
+
+local AutoThrowMod = safeLoad("tabs/throwanimals/AutoThrow.luau")
+local DigGreenSkillCheckMod = safeLoad("tabs/throwanimals/DigGreenSkillCheck.luau")
+local RevealHandlerMod = safeLoad("tabs/throwanimals/RevealHandler.luau")
+local ThrowTeleportMod = safeLoad("tabs/throwanimals/ThrowTeleport.luau")
 
 local DEFAULT_PALETTE = {
 	Accent = Color3.fromRGB(115, 125, 245),
@@ -276,9 +284,16 @@ if type(ThemeMod) == "table" and type(ThemeMod.createDimOverlay) == "function" t
 	end
 end
 
-local automation: { [string]: any } = { remotes = remotes }
-if type(AutoTapX2Mod) == "table" then automation.tapX2 = AutoTapX2Mod end
-if type(AutoUpgradeTrainMod) == "table" then automation.upgradeTrain = AutoUpgradeTrainMod end
+local automation: { [string]: any } = {
+	remotes = remotes,
+	tapX2 = AutoTapX2Mod,
+	upgradeTrain = AutoUpgradeTrainMod,
+	upgradePenPond = AutoUpgradePenPondMod,
+	throw = AutoThrowMod,
+	digGreen = DigGreenSkillCheckMod,
+	reveal = RevealHandlerMod,
+	throwTeleport = ThrowTeleportMod,
+}
 
 local components = (type(ComponentsMod) == "table" and type(ComponentsMod.new) == "function")
 	and ComponentsMod.new(function() return getTonedPalette(state, ThemeMod) end, SubGroupIconsMod)
@@ -514,6 +529,23 @@ local ctx = {
 }
 renderHubStatus()
 
+local function mountTab(mod, page: Instance, tabCtx)
+	if type(mod) ~= "table" then
+		return nil
+	end
+	if type(mod.build) == "function" then
+		return mod.build(page, tabCtx)
+	end
+	if type(mod.mount) == "function" then
+		local ok, res = pcall(mod.mount, page, tabCtx)
+		if ok then
+			return res
+		end
+		return mod.mount(tabCtx)
+	end
+	return nil
+end
+
 local function buildInfoPage(page: Instance, idxTag: string, titleText: string, cardTitle: string, routeId: string)
 	if type(components) == "table" then
 		if type(components.createSectionHeader) == "function" then pcall(components.createSectionHeader, page, idxTag, titleText, 1) end
@@ -525,27 +557,27 @@ buildInfoPage(homePage, "01", "NHÀ", "TỔNG QUAN", "Home")
 buildInfoPage(stealPage, "02", "TRỘM", "CHỨC NĂNG TRỘM", "Steal")
 buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
 
-if type(ThrowTab) == "table" and type(ThrowTab.build) == "function" then
-	local okTh, resTh = pcall(ThrowTab.build, stealPage, ctx)
-	if okTh then throwRefs = resTh else warn("[DivineHub] ThrowTab.build failed:", tostring(resTh)) end
+if ThrowTab then
+	local okTh, resTh = pcall(mountTab, ThrowTab, stealPage, ctx)
+	if okTh then throwRefs = resTh else warn("[DivineHub] ThrowTab mount failed:", tostring(resTh)) end
 end
-if type(TrainTab) == "table" and type(TrainTab.build) == "function" then
-	local okTrain, resTrain = pcall(TrainTab.build, farmPage, ctx)
-	if okTrain then trainRefs = resTrain else warn("[DivineHub] TrainTab.build failed:", tostring(resTrain)) end
+if TrainTab then
+	local okTrain, resTrain = pcall(mountTab, TrainTab, farmPage, ctx)
+	if okTrain then trainRefs = resTrain else warn("[DivineHub] TrainTab mount failed:", tostring(resTrain)) end
 end
-if type(PlayerTab) == "table" and type(PlayerTab.build) == "function" then
-	local okP, resP = pcall(PlayerTab.build, playerPage, ctx)
+if PlayerTab then
+	local okP, resP = pcall(mountTab, PlayerTab, playerPage, ctx)
 	if okP then playerRefs = resP else buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player") end
 else
 	buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player")
 end
-if type(SystemTab) == "table" and type(SystemTab.build) == "function" then
-	local okSys, resSys = pcall(SystemTab.build, sysPage, ctx)
-	if okSys then systemRefs = resSys else warn("[DivineHub] SystemTab.build failed:", tostring(resSys)) end
+if SystemTab then
+	local okSys, resSys = pcall(mountTab, SystemTab, sysPage, ctx)
+	if okSys then systemRefs = resSys else warn("[DivineHub] SystemTab mount failed:", tostring(resSys)) end
 end
-if type(UITab) == "table" and type(UITab.build) == "function" then
-	local okUi, resUi = pcall(UITab.build, uiPage, ctx)
-	if okUi then uiRefs = resUi else warn("[DivineHub] UITab.build failed:", tostring(resUi)) end
+if UITab then
+	local okUi, resUi = pcall(mountTab, UITab, uiPage, ctx)
+	if okUi then uiRefs = resUi else warn("[DivineHub] UITab mount failed:", tostring(resUi)) end
 end
 
 applyAllStyles()

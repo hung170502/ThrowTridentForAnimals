@@ -17,7 +17,7 @@ end
 -- Module loader: ưu tiên tải từ GitHub Raw của repo hung170502/ThrowTridentForAnimals, có dự phòng local
 local BASE_URL = "https://raw.githubusercontent.com/hung170502/ThrowTridentForAnimals/main/"
 local BASE_PATH = ""
-local moduleCache = {}
+local moduleCache: { [string]: any } = {}
 
 local function stripBom(text: string): string
 	if type(text) ~= "string" then
@@ -75,7 +75,6 @@ end
 
 local StateMod = loadModule("core/State.luau")
 local ThemeMod = loadModule("core/Theme.luau")
-local AutomationMod = loadModule("core/Automation.luau")
 local ComponentsMod = loadModule("ui/Components.luau")
 local WindowMod = loadModule("ui/Window.luau")
 local SidebarMod = loadModule("ui/Sidebar.luau")
@@ -85,6 +84,7 @@ local SystemTab = loadModule("tabs/SystemTab.luau")
 local UITab = loadModule("tabs/UITab.luau")
 local ThrowTab = loadModule("tabs/throwanimals/ThrowTab.luau")
 local PlayerTab = loadModule("tabs/customers/PlayerTab.luau")
+local AutoTapX2Mod = safeLoad("tabs/farm/AutoTapX2.luau")
 
 local DEFAULT_PALETTE = {
 	Accent = Color3.fromRGB(115, 125, 245),
@@ -249,6 +249,7 @@ end
 local state = (type(StateMod) == "table" and type(StateMod.state) == "table") and StateMod.state or {}
 if type(state.autoUpgradePen) ~= "boolean" then state.autoUpgradePen = false end
 if type(state.autoUpgradePond) ~= "boolean" then state.autoUpgradePond = false end
+if type(state.autoUpgradeTrain) ~= "boolean" then state.autoUpgradeTrain = false end
 
 local applyDimGame = function() end
 if type(ThemeMod) == "table" and type(ThemeMod.createDimOverlay) == "function" then
@@ -258,9 +259,12 @@ if type(ThemeMod) == "table" and type(ThemeMod.createDimOverlay) == "function" t
 	end
 end
 
-local automation = (type(AutomationMod) == "table" and type(AutomationMod.new) == "function")
-	and AutomationMod.new(localPlayer, playerGui, remotes)
-	or {}
+local automation: { [string]: any } = {
+	remotes = remotes,
+}
+if type(AutoTapX2Mod) == "table" then
+	automation.tapX2 = AutoTapX2Mod
+end
 
 local components = (type(ComponentsMod) == "table" and type(ComponentsMod.new) == "function")
 	and ComponentsMod.new(function()
@@ -405,7 +409,7 @@ local function applyAllStyles()
 			if window.pageTitleLabel then window.pageTitleLabel.TextColor3 = pal.Text end
 			if window.statusPill then
 				window.statusPill.BackgroundColor3 = pal.BgCard
-				local activeFlag = (state and (state.autoTrainEnabled or state.autoThrowEnabled or state.autoUpgradePen or state.autoUpgradePond or state.autoUpgradeAll)) and true or false
+				local activeFlag = (state and (state.autoTrainEnabled or state.autoThrowEnabled or state.autoUpgradePen or state.autoUpgradePond or state.autoUpgradeTrain or state.autoUpgradeAll)) and true or false
 				window.statusPill.TextColor3 = activeFlag and pal.Accent or pal.Muted
 			end
 			if window.collapseBtn then
@@ -642,7 +646,10 @@ if type(UpgradeTab) == "table" and type(UpgradeTab.build) == "function" then
 	upgradeCtx.makeToggleRow = makeUpgradeToggleRow
 	upgradeCtx.makeActionRow = makeUpgradeActionRow
 
-	local okUpg, resUpg = pcall(UpgradeTab.build, upgradeCtx)
+	local okUpg, resUpg = pcall(UpgradeTab.build, farmPage, upgradeCtx)
+	if not okUpg then
+		okUpg, resUpg = pcall(UpgradeTab.build, upgradeCtx)
+	end
 	if okUpg then
 		upgradeRefs = resUpg
 	else
@@ -826,114 +833,44 @@ end)
 
 selectRoute("Server")
 
--- [PATCH 1] Train & Tap x2: thêm guard EnPeche + cooldown để không spam
-local lastTrainStartAt = 0
-local lastTapAt = 0
-
+-- Telemetry nền nhẹ (không chồng loop Auto Train với TrainTab)
 task.spawn(function()
 	while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
-		local isFishing = localPlayer:GetAttribute("EnPeche") == true
-		if type(automation) == "table" and type(automation.readRealTrainSnapshot) == "function" then
-			local okSnap, snap = pcall(automation.readRealTrainSnapshot)
-			if okSnap and type(snap) == "table" and trainRefs then
-				pcall(function()
-					if trainRefs.lblLv then trainRefs.lblLv.Text = "Level: " .. tostring(snap.levelText) .. " (" .. tostring(snap.xpText) .. ")" end
-					if trainRefs.lblPower then trainRefs.lblPower.Text = "Power: " .. tostring(snap.throwPower) .. " (" .. tostring(snap.adminTrain2x) .. ")" end
-					if trainRefs.lblMoney then trainRefs.lblMoney.Text = "Money: " .. tostring(snap.money) .. " (" .. tostring(snap.income) .. ")" end
-					if trainRefs.lblOwner then trainRefs.lblOwner.Text = "Owner: " .. (snap.ownedOk and ("OK (" .. tostring(snap.ownerTag) .. ")") or "NO OWNER") end
-					if trainRefs.lblDummy then trainRefs.lblDummy.Text = "Dummy: " .. (snap.dummy and (snap.dummy.isMax and "MAX" or tostring(snap.dummy.costText)) or "N/A") end
-					if trainRefs.lblPlot then trainRefs.lblPlot.Text = "Plot: " .. (snap.plot and (snap.plot.isMax and "MAX" or tostring(snap.plot.costText)) or "N/A") end
-				end)
-
-				local now = os.clock()
-				if state.autoTrainEnabled and not isFishing and snap.ownedOk and not snap.isTraining and (now - lastTrainStartAt) >= 3 then
-					lastTrainStartAt = now
-					if type(automation.startTraining) == "function" then
-						pcall(automation.startTraining)
-					elseif type(automation.invokeRemoteFn) == "function" then
-						pcall(automation.invokeRemoteFn, "Training_Start")
-					end
-				end
-				if state.autoTapX2Enabled and not isFishing and (snap.isTraining or state.autoTrainEnabled) and (now - lastTapAt) >= 2.5 then
-					lastTapAt = now
-					if type(automation.triggerTapBonus) == "function" then
-						pcall(automation.triggerTapBonus)
-					end
-				end
-			end
-		end
-
 		if throwRefs and type(throwRefs.refreshTelemetry) == "function" then
 			pcall(throwRefs.refreshTelemetry)
 		end
-
 		task.wait((type(StateMod) == "table" and tonumber(StateMod.DEFAULT_TRAIN_INTERVAL)) or 0.5)
 	end
 end)
 
--- [PATCH 2] Upgrade: khớp sign theo Pen hiện tại, bỏ qua khi MAX, refresh UpgradeTab
+-- Upgrade Pen/Pond theo attribute Pen hiện tại + refresh UpgradeTab
 local penUpgradeRemote = ReplicatedStorage:FindFirstChild("PenUpgrade") and ReplicatedStorage.PenUpgrade:FindFirstChild("PenAction")
 local pondUpgradeRemote = ReplicatedStorage:FindFirstChild("PondUpgrade") and ReplicatedStorage.PondUpgrade:FindFirstChild("PondAction")
 
 task.spawn(function()
 	while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
 		local penIdx = tonumber(localPlayer:GetAttribute("Pen")) or 1
-		local penSignName = "UpgradeSign_Pen" .. tostring(penIdx)
-		local pondSignName = "UpgradeSign_Pond" .. tostring(penIdx)
-
 		local wantPen = (state and (state.autoUpgradePen or state.autoUpgradeAll)) == true
 		local wantPond = (state and (state.autoUpgradePond or state.autoUpgradeAll)) == true
 
-		if type(automation) == "table" then
-			if wantPen then
-				if type(automation.tryUpgrade) == "function" then
-					local info = type(automation.readUpgradeSign) == "function" and automation.readUpgradeSign(penSignName) or nil
-					if not (info and info.isMax) then
-						pcall(automation.tryUpgrade, penSignName, "PenAction")
-					end
-				elseif penUpgradeRemote and penUpgradeRemote:IsA("RemoteEvent") then
-					pcall(function() penUpgradeRemote:FireServer() end)
-				end
-			end
-			if wantPond then
-				if type(automation.tryUpgrade) == "function" then
-					local info = type(automation.readUpgradeSign) == "function" and automation.readUpgradeSign(pondSignName) or nil
-					if not (info and info.isMax) then
-						pcall(automation.tryUpgrade, pondSignName, "PondAction")
-					end
-				elseif pondUpgradeRemote and pondUpgradeRemote:IsA("RemoteEvent") then
-					pcall(function() pondUpgradeRemote:FireServer() end)
-				end
-			end
+		if wantPen and penUpgradeRemote and penUpgradeRemote:IsA("RemoteEvent") then
+			pcall(function()
+				penUpgradeRemote:FireServer(penIdx)
+			end)
+		end
+
+		if wantPond and pondUpgradeRemote and pondUpgradeRemote:IsA("RemoteEvent") then
+			pcall(function()
+				pondUpgradeRemote:FireServer(penIdx)
+			end)
 		end
 
 		if upgradeRefs and type(upgradeRefs.refresh) == "function" then
 			pcall(upgradeRefs.refresh)
+		elseif upgradeRefs and type(upgradeRefs.readInfo) == "function" then
+			pcall(upgradeRefs.readInfo)
 		end
 
-		task.wait((type(StateMod) == "table" and tonumber(StateMod.DEFAULT_UPGRADE_COOLDOWN)) or 1.5)
-	end
-end)
-
--- [PATCH 3] Throw: giữ nguyên luồng, đảm bảo autoThrowBusy luôn được giải phóng
-local autoThrowBusy = false
-task.spawn(function()
-	while window and typeof(window.screenGui) == "Instance" and window.screenGui.Parent do
-		if state and state.autoThrowEnabled and not autoThrowBusy and type(automation) == "table" then
-			autoThrowBusy = true
-			local okThrow, errThrow = pcall(function()
-				if (state.autoTpThrowSpot == nil or state.autoTpThrowSpot == true) and type(automation.teleportToThrowSpot) == "function" then
-					automation.teleportToThrowSpot()
-				end
-				if type(automation.stepAutoThrow) == "function" then
-					automation.stepAutoThrow(tonumber(state.throwTargetMarker) or 20)
-				end
-			end)
-			autoThrowBusy = false
-			if not okThrow then
-				warn("[DivineHub] autoThrow failed:", tostring(errThrow))
-			end
-		end
-		task.wait(0.25)
+		task.wait(2)
 	end
 end)

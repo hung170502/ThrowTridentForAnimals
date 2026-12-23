@@ -1,116 +1,173 @@
--- DivineHub/tabs/farm/UpgradeTab.luau
-local UpgradeTab = {}
+--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-function UpgradeTab.build(ctx)
-	local ui = ctx.ui
-	local farmPage = ctx.farmPage
-	local automation = ctx.automation
-	local state = ctx.state
-	local setStatus = ctx.setStatus
-	local appendLog = ctx.appendLog
-	local makeCard = ctx.makeCard
-	local makeToggleRow = ctx.makeToggleRow
-	local makeActionRow = ctx.makeActionRow
+local LocalPlayer = Players.LocalPlayer
+local Remotes = ReplicatedStorage:FindFirstChild("Remotes") or ReplicatedStorage:WaitForChild("Remotes", 10)
+local upgradeTrainingRemote = Remotes and Remotes:FindFirstChild("UpgradeTraining")
 
-	local card = makeCard(farmPage, "Upgrade")
+export type TrainUpgradeInfo = {
+	stationName: string,
+	levelText: string,
+	priceText: string,
+	canAfford: boolean,
+	clickDetector: ClickDetector?,
+	prompt: ProximityPrompt?,
+}
 
-	local upgradeStatusLabel = Instance.new("TextLabel")
-	upgradeStatusLabel.Name = "UpgradeStatusLabel"
-	upgradeStatusLabel.BackgroundTransparency = 1
-	upgradeStatusLabel.Size = UDim2.new(1, 0, 0, 20)
-	upgradeStatusLabel.Font = Enum.Font.GothamMedium
-	upgradeStatusLabel.Text = "Pen: Level ? -> ? | Pond: Level ? -> ?"
-	upgradeStatusLabel.TextColor3 = ui.palette.textDim
-	upgradeStatusLabel.TextSize = 11
-	upgradeStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
-	upgradeStatusLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	upgradeStatusLabel.Parent = card
+local AutoUpgradeTrain = {}
 
-	local upgradeCostLabel = Instance.new("TextLabel")
-	upgradeCostLabel.Name = "UpgradeCostLabel"
-	upgradeCostLabel.BackgroundTransparency = 1
-	upgradeCostLabel.Size = UDim2.new(1, 0, 0, 18)
-	upgradeCostLabel.Font = Enum.Font.Gotham
-	upgradeCostLabel.Text = "Cost: Pen N/A | Pond N/A"
-	upgradeCostLabel.TextColor3 = ui.palette.textDim
-	upgradeCostLabel.TextSize = 11
-	upgradeCostLabel.TextXAlignment = Enum.TextXAlignment.Left
-	upgradeCostLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	upgradeCostLabel.Parent = card
+local activeToken = 0
+local isRunning = false
+local lastAttemptAt = 0
 
-	local penToggle = makeToggleRow(card, "Auto Upgrade Pen", "Bắn PenAction theo Pen hiện tại (tự dừng khi MAX)", false, function(v)
-		state.autoUpgradePen = v
-		setStatus("Auto Upgrade Pen: " .. (v and "ON" or "OFF"), v and ui.palette.ok or ui.palette.warn)
-		appendLog("Auto Upgrade Pen -> " .. tostring(v))
-	end)
+local function getMyStation(): Model?
+	local map = workspace:FindFirstChild("Map")
+	local spawnHub = map and map:FindFirstChild("SpawnHub")
+	if not spawnHub then
+		return nil
+	end
 
-	local pondToggle = makeToggleRow(card, "Auto Upgrade Pond", "Bắn PondAction theo Pen hiện tại (tự dừng khi MAX)", false, function(v)
-		state.autoUpgradePond = v
-		setStatus("Auto Upgrade Pond: " .. (v and "ON" or "OFF"), v and ui.palette.ok or ui.palette.warn)
-		appendLog("Auto Upgrade Pond -> " .. tostring(v))
-	end)
-
-	makeActionRow(card, "Upgrade Pen Now", "Gọi PenAction 1 lần", "Pen", function()
-		local signName = automation.getUpgradeSignName and automation.getUpgradeSignName("Pen") or "UpgradeSign_Pen1"
-		local sign = automation.readUpgradeSign and automation.readUpgradeSign(signName)
-		if sign and sign.isMax then
-			setStatus("Pen đã đạt MAX", ui.palette.warn)
-			appendLog("Skip PenAction: " .. signName .. " is MAX")
-			return
-		end
-		local ok, reason = automation.tryUpgrade(signName, "PenAction")
-		setStatus("Upgrade Pen: " .. tostring(reason), ok and ui.palette.ok or ui.palette.warn)
-		appendLog("Manual Upgrade Pen -> " .. tostring(ok) .. " (" .. tostring(reason) .. ")")
-	end)
-
-	makeActionRow(card, "Upgrade Pond Now", "Gọi PondAction 1 lần", "Pond", function()
-		local signName = automation.getUpgradeSignName and automation.getUpgradeSignName("Pond") or "UpgradeSign_Pond1"
-		local sign = automation.readUpgradeSign and automation.readUpgradeSign(signName)
-		if sign and sign.isMax then
-			setStatus("Pond đã đạt MAX", ui.palette.warn)
-			appendLog("Skip PondAction: " .. signName .. " is MAX")
-			return
-		end
-		local ok, reason = automation.tryUpgrade(signName, "PondAction")
-		setStatus("Upgrade Pond: " .. tostring(reason), ok and ui.palette.ok or ui.palette.warn)
-		appendLog("Manual Upgrade Pond -> " .. tostring(ok) .. " (" .. tostring(reason) .. ")")
-	end)
-
-	local function refresh()
-		local penSignName = automation.getUpgradeSignName and automation.getUpgradeSignName("Pen") or "UpgradeSign_Pen1"
-		local pondSignName = automation.getUpgradeSignName and automation.getUpgradeSignName("Pond") or "UpgradeSign_Pond1"
-
-		local penInfo = automation.readUpgradeSign and automation.readUpgradeSign(penSignName)
-		local pondInfo = automation.readUpgradeSign and automation.readUpgradeSign(pondSignName)
-
-		local penText = penInfo
-			and (penInfo.isMax and "MAX" or (penInfo.statText ~= "" and penInfo.statText or penSignName))
-			or "N/A"
-		local pondText = pondInfo
-			and (pondInfo.isMax and "MAX" or (pondInfo.statText ~= "" and pondInfo.statText or pondSignName))
-			or "N/A"
-
-		upgradeStatusLabel.Text = string.format("Pen (%s): %s | Pond (%s): %s", penSignName, penText, pondSignName, pondText)
-
-		local penCost = (penInfo and penInfo.isMax) and "MAX"
-			or ((penInfo and penInfo.costText ~= "" and penInfo.costText) or "N/A")
-		local pondCost = (pondInfo and pondInfo.isMax) and "MAX"
-			or ((pondInfo and pondInfo.costText ~= "" and pondInfo.costText) or "N/A")
-
-		upgradeCostLabel.Text = string.format("Cost: Pen %s | Pond %s", penCost, pondCost)
-
-		if penToggle and penToggle.Set then
-			penToggle.Set(state.autoUpgradePen == true, true)
-		end
-		if pondToggle and pondToggle.Set then
-			pondToggle.Set(state.autoUpgradePond == true, true)
+	for _, child in ipairs(spawnHub:GetChildren()) do
+		if child:IsA("Model")
+			and string.find(child.Name, "PlotTrainStation_", 1, true)
+			and child:GetAttribute("OwnerUserId") == LocalPlayer.UserId
+		then
+			return child
 		end
 	end
 
+	local markers = workspace:FindFirstChild("GalePlotMarkers")
+	if not markers then
+		return nil
+	end
+
+	local myMarker: BasePart? = nil
+	for _, child in ipairs(markers:GetChildren()) do
+		if child:IsA("BasePart") and child:GetAttribute("UserId") == LocalPlayer.UserId then
+			myMarker = child
+			break
+		end
+	end
+	if not myMarker then
+		return nil
+	end
+
+	local bestStation: Model? = nil
+	local bestDist = math.huge
+	for _, child in ipairs(spawnHub:GetChildren()) do
+		if child:IsA("Model") and string.find(child.Name, "PlotTrainStation_", 1, true) then
+			local dist = (child:GetPivot().Position - myMarker.Position).Magnitude
+			if dist < bestDist then
+				bestDist = dist
+				bestStation = child
+			end
+		end
+	end
+	return bestStation
+end
+
+function AutoUpgradeTrain.readInfo(station: Model?): TrainUpgradeInfo?
+	local st = station or getMyStation()
+	if not st then
+		return nil
+	end
+
+	local signPlate = st:FindFirstChild("TrainUpgradeSign", true)
+	local plate = signPlate and signPlate:FindFirstChild("TrainSignPlate")
+	local gui = plate and plate:FindFirstChild("UpgradeGui_Front")
+	if not gui or not plate then
+		return nil
+	end
+
+	local title = gui:FindFirstChild("Title") :: TextLabel?
+	local price = gui:FindFirstChild("Price") :: TextLabel?
+	local actionBtn = gui:FindFirstChild("ActionBtn")
+	local afford = actionBtn and actionBtn:GetAttribute("_AffordState")
+
+	local clickInst = plate:FindFirstChild("TrainUpgrade")
+	local promptInst = plate:FindFirstChild("GaleUpgradeTrain")
+
 	return {
-		card = card,
-		refresh = refresh,
+		stationName = st.Name,
+		levelText = title and title.Text or "?",
+		priceText = price and price.Text or "?",
+		canAfford = afford == "GREEN",
+		clickDetector = (clickInst and clickInst:IsA("ClickDetector")) and clickInst or nil,
+		prompt = (promptInst and promptInst:IsA("ProximityPrompt")) and promptInst or nil,
 	}
+end
+
+function AutoUpgradeTrain.tryUpgrade(cooldown: number?): (boolean, string)
+	local cd = tonumber(cooldown) or 1.2
+	local now = os.clock()
+	if (now - lastAttemptAt) < cd then
+		return false, "COOLDOWN"
+	end
+
+	local info = AutoUpgradeTrain.readInfo(nil)
+	if not info then
+		return false, "NO_SIGN"
+	end
+	if not info.canAfford then
+		return false, "NOT_AFFORD"
+	end
+
+	lastAttemptAt = now
+	local fired = false
+
+	if upgradeTrainingRemote and upgradeTrainingRemote:IsA("RemoteEvent") then
+		local ok = pcall(function()
+			upgradeTrainingRemote:FireServer()
+		end)
+		fired = ok or fired
+	end
+
+	local clickFn = (fireclickdetector :: any)
+	local promptFn = (fireproximityprompt :: any)
+	if info.clickDetector and type(clickFn) == "function" then
+		pcall(clickFn, info.clickDetector)
+		fired = true
+	elseif info.prompt and type(promptFn) == "function" then
+		pcall(promptFn, info.prompt)
+		fired = true
+	end
+
+	return fired, info.levelText
+end
+
+function AutoUpgradeTrain.stopLoop()
+	activeToken += 1
+	isRunning = false
+end
+
+function AutoUpgradeTrain.startLoop(interval: number?, isEnabledFn: (() -> boolean)?, onResult: ((ok: boolean, reason: string) -> ())?)
+	AutoUpgradeTrain.stopLoop()
+	activeToken += 1
+	local myToken = activeToken
+	isRunning = true
+
+	local waitSec = math.max(0.5, tonumber(interval) or 2)
+
+	task.spawn(function()
+		while isRunning and myToken == activeToken do
+			if isEnabledFn and not isEnabledFn() then
+				break
+			end
+			local ok, reason = AutoUpgradeTrain.tryUpgrade(math.max(0.8, waitSec * 0.6))
+			if onResult then
+				pcall(onResult, ok, reason)
+			end
+			task.wait(waitSec)
+		end
+		if myToken == activeToken then
+			isRunning = false
+		end
+	end)
+end
+
+function AutoUpgradeTrain.isRunning(): boolean
+	return isRunning
 end
 
 return UpgradeTab

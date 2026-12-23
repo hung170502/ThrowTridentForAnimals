@@ -1,106 +1,325 @@
--- DivineHub/tabs/farm/TrainTab.luau
+--!strict
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LocalPlayer = Players.LocalPlayer
+local Remotes = ReplicatedStorage:FindFirstChild("Remotes") or ReplicatedStorage:WaitForChild("Remotes", 10)
+
+local trainActionRemote = Remotes and Remotes:FindFirstChild("TrainAction")
+local stateSyncRemote = Remotes and Remotes:FindFirstChild("StateSync")
+
+-- Đổi thành true chỉ khi test thấy server có nhận tham số "Stop" qua TrainAction
+local SEND_STOP_SIGNAL = false
+
 local TrainTab = {}
 
-local function getTrainingRemotes()
-	local trainingFolder = ReplicatedStorage:FindFirstChild("Training")
+local latestState: { [string]: any } = {}
+local stateSyncConnected = false
+
+local function ensureStateSync()
+	if stateSyncConnected then
+		return
+	end
+	if stateSyncRemote and stateSyncRemote:IsA("RemoteEvent") then
+		stateSyncConnected = true
+		stateSyncRemote.OnClientEvent:Connect(function(payload: any)
+			if typeof(payload) == "table" then
+				latestState = payload
+			end
+		end)
+	end
+end
+
+local function formatShort(val: any): string
+	local n = tonumber(val)
+	if not n then
+		return tostring(val or "?")
+	end
+	local suffixes = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp" }
+	local idx = 1
+	local absN = math.abs(n)
+	while absN >= 1000 and idx < #suffixes do
+		absN /= 1000
+		idx += 1
+	end
+	if idx == 1 then
+		return tostring(math.floor(n))
+	end
+	local sign = n < 0 and "-" or ""
+	return string.format("%s%.2f%s", sign, absN, suffixes[idx])
+end
+
+local function getMyStationByAttr(): Model?
+	local map = workspace:FindFirstChild("Map")
+	local spawnHub = map and map:FindFirstChild("SpawnHub")
+	if not spawnHub then
+		return nil
+	end
+
+	for _, child in ipairs(spawnHub:GetChildren()) do
+		if child:IsA("Model")
+			and string.find(child.Name, "PlotTrainStation_", 1, true)
+			and child:GetAttribute("OwnerUserId") == LocalPlayer.UserId
+		then
+			return child
+		end
+	end
+
+	local markers = workspace:FindFirstChild("GalePlotMarkers")
+	if not markers then
+		return nil
+	end
+
+	local myMarker: BasePart? = nil
+	for _, child in ipairs(markers:GetChildren()) do
+		if child:IsA("BasePart") and child:GetAttribute("UserId") == LocalPlayer.UserId then
+			myMarker = child
+			break
+		end
+	end
+	if not myMarker then
+		return nil
+	end
+
+	local bestStation: Model? = nil
+	local bestDist = math.huge
+	for _, child in ipairs(spawnHub:GetChildren()) do
+		if child:IsA("Model") and string.find(child.Name, "PlotTrainStation_", 1, true) then
+			local dist = (child:GetPivot().Position - myMarker.Position).Magnitude
+			if dist < bestDist then
+				bestDist = dist
+				bestStation = child
+			end
+		end
+	end
+	return bestStation
+end
+
+local function getMyTrainTarget(): { stationName: string, targetCFrame: CFrame }?
+	local station = getMyStationByAttr()
+	if not station then
+		return nil
+	end
+
+	local pad = station:FindFirstChild("TrainingPad", true)
+	local baseCF = (pad and pad:IsA("BasePart")) and pad.CFrame or station:GetPivot()
 	return {
-		stopEvent = trainingFolder and trainingFolder:FindFirstChild("Stop"),
-		bonus2xEvent = trainingFolder and trainingFolder:FindFirstChild("Bonus2x"),
-		luckyFishEvent = ReplicatedStorage:FindFirstChild("LuckyFishActiver"),
-		freeChestEvent = ReplicatedStorage:FindFirstChild("CoffreGratuit"),
-		penUpgradeEvent = ReplicatedStorage:FindFirstChild("PenUpgrade")
-			and ReplicatedStorage.PenUpgrade:FindFirstChild("PenAction"),
-		pondUpgradeEvent = ReplicatedStorage:FindFirstChild("PondUpgrade")
-			and ReplicatedStorage.PondUpgrade:FindFirstChild("PondAction"),
+		stationName = station.Name,
+		targetCFrame = baseCF + Vector3.new(0, 3.2, 0),
 	}
 end
 
-local function safeFireEvent(remote: Instance?, ...: any)
-	if not remote or not remote:IsA("RemoteEvent") then
-		return false
+local function clearCharacterTrainLocks()
+	local char = LocalPlayer.Character
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and (char:FindFirstChild("HumanoidRootPart") :: BasePart?)
+	if humanoid then
+		humanoid.Sit = false
+		humanoid.PlatformStand = false
 	end
-	local args = { ... }
-	local ok = pcall(function()
-		remote:FireServer(unpack(args))
-	end)
-	return ok
+	if root then
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+	end
 end
 
-function TrainTab.build(parentPage, ctx)
+local function teleportToTrain(): boolean
+	local info = getMyTrainTarget()
+	local char = LocalPlayer.Character
+	local root = char and (char:FindFirstChild("HumanoidRootPart") :: BasePart?)
+	if not info or not root then
+		return false
+	end
+
+	clearCharacterTrainLocks()
+	char:PivotTo(info.targetCFrame)
+	return true
+end
+
+local function loadFarmModule(ctx: any, relPath: string, fallbackKey: string?): any
+	if ctx and type(ctx.loadModule) == "function" then
+		local ok, mod = pcall(ctx.loadModule, relPath)
+		if ok and type(mod) == "table" then
+			return mod
+		end
+	end
+	if fallbackKey and ctx and type(ctx.automation) == "table" and type(ctx.automation[fallbackKey]) == "table" then
+		return ctx.automation[fallbackKey]
+	end
+	return nil
+end
+
+function TrainTab.build(parentPage: Instance, ctx: any)
+	ensureStateSync()
+
 	local comp = ctx.components
 	local state = ctx.state
-	local auto = ctx.automation
-	local statusPill = ctx.window.statusPill
-	local remotes = getTrainingRemotes()
+	local statusPill = ctx.window and ctx.window.statusPill
+
+	local tapMod = loadFarmModule(ctx, "tabs/farm/AutoTapX2.luau", "tapX2")
+	local upgradeMod = loadFarmModule(ctx, "tabs/farm/AutoUpgradeTrain.luau", "upgradeTrain")
+
+	local trainSessionId = 0
+	local isTrainingActive = false
+	local x2LoopToken = 0
+	local upgLoopToken = 0
+
+	local function setStatus(text: string)
+		if statusPill then
+			(statusPill :: TextLabel).Text = text
+		end
+	end
+
+	local function tapX2(force: boolean?): boolean
+		if tapMod and type(tapMod.tryAutoTapX2) == "function" then
+			local ok, res = pcall(tapMod.tryAutoTapX2, force)
+			return ok and res == true
+		end
+		return false
+	end
+
+	local function clickStopNative(): boolean
+		if tapMod and type(tapMod.clickNativeStopButton) == "function" then
+			local ok, res = pcall(tapMod.clickNativeStopButton)
+			return ok and res == true
+		end
+		return false
+	end
+
+	local function tryUpgradeTrain(): boolean
+		if upgradeMod and type(upgradeMod.tryUpgrade) == "function" then
+			local ok, fired = pcall(upgradeMod.tryUpgrade)
+			return ok and fired == true
+		end
+		return false
+	end
+
+	local function readUpgradeInfo(station: Model)
+		if upgradeMod and type(upgradeMod.readInfo) == "function" then
+			local ok, info = pcall(upgradeMod.readInfo, station)
+			if ok then
+				return info
+			end
+		end
+		return nil
+	end
+
+	local function stopTraining(reason: string?)
+		trainSessionId += 1
+		state.autoTrainEnabled = false
+		isTrainingActive = false
+
+		if SEND_STOP_SIGNAL and trainActionRemote and trainActionRemote:IsA("RemoteEvent") then
+			pcall(function()
+				trainActionRemote:FireServer("Stop")
+			end)
+		end
+
+		local stoppedNative = clickStopNative()
+		clearCharacterTrainLocks()
+
+		if not stoppedNative then
+			local info = getMyTrainTarget()
+			local char = LocalPlayer.Character
+			if info and char then
+				char:PivotTo(info.targetCFrame * CFrame.new(0, 0, 8))
+			end
+		end
+
+		setStatus(reason or "Đã dừng Auto Train.")
+	end
+
+	local function startTraining()
+		if isTrainingActive then
+			return
+		end
+
+		trainSessionId += 1
+		local mySession = trainSessionId
+		state.autoTrainEnabled = true
+		isTrainingActive = true
+
+		local tpOk = teleportToTrain()
+		local station = getMyStationByAttr()
+		setStatus(tpOk and ("Station: " .. (station and station.Name or "PlotTrainStation_1")) or "Không tìm thấy Plot/Train.")
+
+		task.spawn(function()
+			while state.autoTrainEnabled and mySession == trainSessionId do
+				local info = getMyTrainTarget()
+				local char = LocalPlayer.Character
+				local root = char and (char:FindFirstChild("HumanoidRootPart") :: BasePart?)
+				if info and root and (root.Position - info.targetCFrame.Position).Magnitude > 8 then
+					teleportToTrain()
+				end
+
+				if trainActionRemote and trainActionRemote:IsA("RemoteEvent") then
+					pcall(function()
+						trainActionRemote:FireServer()
+					end)
+				end
+
+				if state.autoTapX2Enabled then
+					tapX2(false)
+				end
+
+				task.wait(0.6)
+			end
+
+			if mySession == trainSessionId then
+				isTrainingActive = false
+				clearCharacterTrainLocks()
+			end
+		end)
+	end
 
 	comp.createSectionHeader(parentPage, "01", "TRAIN AUTOMATION", 1)
 	local trainCard = comp.createSubGroupCard(parentPage, "ĐIỀU KHIỂN CHÍNH", 2, "Train")
 
-	comp.createRowToggle(trainCard, "Auto Train", false, 2, "Train", function(enabled)
-		state.autoTrainEnabled = enabled
-		if statusPill then
-			statusPill.Text = enabled and "• Auto Train: ON" or "• Auto Train: OFF"
-		end
-
+	comp.createRowToggle(trainCard, "Auto Train", false, 2, "Train", function(enabled: boolean)
 		if enabled then
-			local isFishing = LocalPlayer:GetAttribute("EnPeche") == true
-			local okOwner = (auto and type(auto.canTrainSafely) == "function")
-				and auto.canTrainSafely()
-				or (not isFishing)
-
-			if okOwner then
-				if auto and type(auto.captureReturnPosition) == "function" then
-					pcall(auto.captureReturnPosition)
-				end
-				if auto and type(auto.startTraining) == "function" then
-					local okStart, reason = auto.startTraining()
-					if statusPill and reason then
-						statusPill.Text = okStart and "• Auto Train: TP" or ("• Auto Train: " .. tostring(reason))
-					end
-				elseif auto and type(auto.invokeRemoteFn) == "function" then
-					pcall(auto.invokeRemoteFn, "Training_Start")
-				end
-			else
-				state.autoTrainEnabled = false
-				if statusPill then
-					statusPill.Text = "• Auto Train: PAUSED (EnPeche)"
-				end
-			end
+			startTraining()
 		else
-			if auto and type(auto.stopTraining) == "function" then
-				pcall(auto.stopTraining)
-			elseif not safeFireEvent(remotes.stopEvent) and auto and type(auto.invokeRemoteFn) == "function" then
-				pcall(auto.invokeRemoteFn, "Training_Stop")
-			end
+			stopTraining("Đã tắt Auto Train.")
 		end
 	end)
 
-	comp.createRowToggle(trainCard, "Auto Tap x2", true, 3, "Train", function(enabled)
+	comp.createRowToggle(trainCard, "Auto Tap x2", false, 3, "Train", function(enabled: boolean)
 		state.autoTapX2Enabled = enabled
-		if enabled and LocalPlayer:GetAttribute("Training") == true then
-			safeFireEvent(remotes.bonus2xEvent)
+		x2LoopToken += 1
+		local myToken = x2LoopToken
+		if enabled then
+			tapX2(true)
+			task.spawn(function()
+				while state.autoTapX2Enabled and myToken == x2LoopToken do
+					tapX2(false)
+					task.wait(0.4)
+				end
+			end)
 		end
 	end)
 
-	comp.createRowToggle(trainCard, "Auto Upgrade", false, 4, "Train", function(enabled)
-		state.autoUpgradeAll = enabled
-		if enabled and auto and type(auto.setAutoUpgrade) == "function" then
-			pcall(auto.setAutoUpgrade, true)
+	comp.createRowToggle(trainCard, "Auto Upgrade", false, 4, "Train", function(enabled: boolean)
+		state.autoUpgradeTrain = enabled
+		upgLoopToken += 1
+		local myToken = upgLoopToken
+		if enabled then
+			task.spawn(function()
+				while state.autoUpgradeTrain and myToken == upgLoopToken do
+					tryUpgradeTrain()
+					task.wait(2)
+				end
+			end)
 		end
 	end)
 
 	local statusCard = comp.createSubGroupCard(parentPage, "TRẠNG THÁI TRỰC TIẾP", 3, "Train")
 	local infoGrid = Instance.new("Frame")
 	infoGrid.LayoutOrder = 2
-	infoGrid.Size = UDim2.new(1, 0, 0, 76)
+	infoGrid.Size = UDim2.new(1, 0, 0, 52)
 	infoGrid.BackgroundTransparency = 1
 	infoGrid.Parent = statusCard
 
-	local function makeInfoCell(xScale: number, yOff: number, defaultText: string)
+	local function makeInfoCell(xScale: number, yOff: number, defaultText: string): TextLabel
 		local l = Instance.new("TextLabel")
 		l.Size = UDim2.new(0.5, -6, 0, 22)
 		l.Position = UDim2.new(xScale, xScale > 0 and 6 or 0, 0, yOff)
@@ -115,22 +334,33 @@ function TrainTab.build(parentPage, ctx)
 		return l
 	end
 
-	local lblLv = makeInfoCell(0, 0, "Pond/Pen: -")
-	local lblPower = makeInfoCell(0.5, 0, "Power: -")
-	local lblMoney = makeInfoCell(0, 26, "Money/s: -")
-	local lblOwner = makeInfoCell(0.5, 26, "Train/Fish: -")
-	local lblDummy = makeInfoCell(0, 52, "LuckyFish: -")
-	local lblPlot = makeInfoCell(0.5, 52, "RebirthReady: -")
+	local lblStation = makeInfoCell(0, 0, "Station: -")
+	local lblUpgrade = makeInfoCell(0.5, 0, "Upgrade: -")
+	local lblLv = makeInfoCell(0, 26, "Lv: -")
+	local lblStr = makeInfoCell(0.5, 26, "Str: -")
+
+	LocalPlayer.CharacterRemoving:Connect(function()
+		if state.autoTrainEnabled or isTrainingActive then
+			stopTraining("Nhân vật reset -> đã dừng Train.")
+		end
+	end)
+
+	task.spawn(function()
+		while parentPage.Parent do
+			local station = getMyStationByAttr()
+			local up = station and readUpgradeInfo(station) or nil
+			lblStation.Text = "Station: " .. (station and station.Name or "None")
+			lblUpgrade.Text = "Upgrade: " .. (up and (up.levelText .. " (" .. up.priceText .. ")") or "?")
+			lblLv.Text = "Lv: " .. tostring(latestState.TrainingLevel or "?")
+			lblStr.Text = "Str: " .. formatShort(latestState.Strength)
+			task.wait(1.5)
+		end
+	end)
 
 	return {
-		infoCells = { lblLv, lblPower, lblMoney, lblOwner, lblDummy, lblPlot },
-		lblLv = lblLv,
-		lblPower = lblPower,
-		lblMoney = lblMoney,
-		lblOwner = lblOwner,
-		lblDummy = lblDummy,
-		lblPlot = lblPlot,
-		remotes = remotes,
+		infoCells = { lblStation, lblUpgrade, lblLv, lblStr },
+		teleportToTrain = teleportToTrain,
+		stopTraining = stopTraining,
 	}
 end
 

@@ -699,26 +699,7 @@ if type(TrainTab) == "table" and type(TrainTab.build) == "function" then
 	end
 end
 
-if type(UpgradeTab) == "table" and type(UpgradeTab.build) == "function" then
-	local upgradeCtx = table.clone(ctx)
-	upgradeCtx.ui = { palette = getTonedPalette(state, ThemeMod) }
-	upgradeCtx.farmPage = farmPage
-	upgradeCtx.setStatus = setHubStatus
-	upgradeCtx.appendLog = appendHubLog
-	upgradeCtx.makeCard = makeUpgradeCard
-	upgradeCtx.makeToggleRow = makeUpgradeToggleRow
-	upgradeCtx.makeActionRow = makeUpgradeActionRow
 
-	local okUpg, resUpg = pcall(UpgradeTab.build, farmPage, upgradeCtx)
-	if not okUpg then
-		okUpg, resUpg = pcall(UpgradeTab.build, upgradeCtx)
-	end
-	if okUpg then
-		upgradeRefs = resUpg
-	else
-		warn("[DivineHub] UpgradeTab.build failed:", tostring(resUpg))
-	end
-end
 
 buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
 

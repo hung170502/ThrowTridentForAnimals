@@ -584,7 +584,8 @@ local function mountTab(mod, page: Instance, tabCtx)
 			loader = throwLoader,
 			modules = throwModules,
 			page = page,
-			parent = page,
+			parent = (tabCtx and tabCtx.stealCard) or page,
+			card = tabCtx and tabCtx.stealCard,
 		}
 		local okDeps, resDeps = pcall(mod.mount, deps)
 		if okDeps then
@@ -600,14 +601,24 @@ local function mountTab(mod, page: Instance, tabCtx)
 end
 
 local function buildInfoPage(page: Instance, idxTag: string, titleText: string, cardTitle: string, routeId: string)
+	local subCard: any = nil
 	if type(components) == "table" then
-		if type(components.createSectionHeader) == "function" then pcall(components.createSectionHeader, page, idxTag, titleText, 1) end
-		if type(components.createSubGroupCard) == "function" then pcall(components.createSubGroupCard, page, cardTitle, 2, routeId) end
+		if type(components.createSectionHeader) == "function" then
+			pcall(components.createSectionHeader, page, idxTag, titleText, 1)
+		end
+		if type(components.createSubGroupCard) == "function" then
+			local ok, card = pcall(components.createSubGroupCard, page, cardTitle, 2, routeId)
+			if ok then
+				subCard = card
+			end
+		end
 	end
+	return subCard
 end
 
 buildInfoPage(homePage, "01", "NHÀ", "TỔNG QUAN", "Home")
-buildInfoPage(stealPage, "02", "TRỘM", "CHỨC NĂNG TRỘM", "Steal")
+local stealCard = buildInfoPage(stealPage, "01", "Main", "CHỨC NĂNG Ném", "Throw")
+ctx.stealCard = stealCard
 buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
 
 if ThrowTab then

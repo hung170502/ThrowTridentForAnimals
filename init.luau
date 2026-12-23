@@ -510,7 +510,7 @@ local function applyAllStyles()
 	if not ok then warn("[DivineHub] applyAllStyles caught error:", tostring(err)) end
 end
 
-local ctx = {
+local ctx: { [string]: any } = {
 	state = state,
 	theme = ThemeMod,
 	automation = automation,
@@ -521,6 +521,22 @@ local ctx = {
 	applyDimGame = applyDimGame,
 	applyAllStyles = applyAllStyles,
 	loadModule = loadRepoModule,
+	pages = {
+		Home = homePage,
+		Steal = stealPage,
+		Farm = farmPage,
+		Events = eventsPage,
+		Player = playerPage,
+		System = sysPage,
+		UI = uiPage,
+	},
+	homePage = homePage,
+	stealPage = stealPage,
+	farmPage = farmPage,
+	eventsPage = eventsPage,
+	playerPage = playerPage,
+	sysPage = sysPage,
+	uiPage = uiPage,
 	setHubStatus = function(text: string?, active: boolean?)
 		overrideHubStatusText = (text and text ~= "") and text or nil
 		overrideHubStatusActive = overrideHubStatusText and (active == true) or nil
@@ -528,6 +544,31 @@ local ctx = {
 	end,
 }
 renderHubStatus()
+
+local throwModules = {
+	ThrowTeleport = ThrowTeleportMod,
+	DigGreenSkillCheck = DigGreenSkillCheckMod,
+	RevealHandler = RevealHandlerMod,
+	AutoThrow = AutoThrowMod,
+}
+
+local function throwLoader(name: string)
+	if throwModules[name] ~= nil then
+		return throwModules[name]
+	end
+	local aliases = {
+		ThrowTeleport = "tabs/throwanimals/ThrowTeleport.luau",
+		DigGreenSkillCheck = "tabs/throwanimals/DigGreenSkillCheck.luau",
+		RevealHandler = "tabs/throwanimals/RevealHandler.luau",
+		AutoThrow = "tabs/throwanimals/AutoThrow.luau",
+	}
+	local rel = aliases[name] or name
+	local loaded = safeLoad(rel)
+	if loaded ~= nil then
+		throwModules[name] = loaded
+	end
+	return loaded
+end
 
 local function mountTab(mod, page: Instance, tabCtx)
 	if type(mod) ~= "table" then
@@ -537,11 +578,23 @@ local function mountTab(mod, page: Instance, tabCtx)
 		return mod.build(page, tabCtx)
 	end
 	if type(mod.mount) == "function" then
-		local ok, res = pcall(mod.mount, page, tabCtx)
-		if ok then
-			return res
+		local deps: { [string]: any } = {
+			ctx = tabCtx,
+			state = tabCtx and tabCtx.state or state,
+			loader = throwLoader,
+			modules = throwModules,
+			page = page,
+			parent = page,
+		}
+		local okDeps, resDeps = pcall(mod.mount, deps)
+		if okDeps then
+			return resDeps
 		end
-		return mod.mount(tabCtx)
+		local okPage, resPage = pcall(mod.mount, page, tabCtx)
+		if okPage then
+			return resPage
+		end
+		error(tostring(resDeps))
 	end
 	return nil
 end

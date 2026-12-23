@@ -54,6 +54,30 @@ local function sanitizeRelPath(relPath: string): string
 	return cleaned
 end
 
+local function isHtml404(text: string): boolean
+	local head = string.lower(string.sub(text, 1, 160))
+	return string.find(head, "<!doctype", 1, true) ~= nil
+		or string.find(head, "<html", 1, true) ~= nil
+		or string.find(head, "404: not found", 1, true) ~= nil
+end
+
+local function resolveLoadstring(): ((string, string?) -> ((() -> any)?, string?))?
+	local ls = (loadstring :: any)
+	if type(ls) == "function" then
+		return ls
+	end
+
+	local envFn = (getgenv :: any)
+	if type(envFn) == "function" then
+		local ok, env = pcall(envFn)
+		if ok and type(env) == "table" and type(env.loadstring) == "function" then
+			return env.loadstring
+		end
+	end
+
+	return nil
+end
+
 function ModuleLoader.new(opts: LoaderOptions?): ModuleLoaderInstance
 	local rawOpts: any = opts
 	local baseUrl = normalizeBaseUrl(tostring((rawOpts and rawOpts.baseUrl) or DEFAULT_BASE_URL))
@@ -69,14 +93,20 @@ function ModuleLoader.new(opts: LoaderOptions?): ModuleLoaderInstance
 
 		local src: string? = nil
 		local chunkName = "@" .. key
+		local url = baseUrl .. key .. "?t=" .. tostring(os.clock())
 
 		local httpGet = (game :: any).HttpGet
 		if type(httpGet) == "function" then
 			local okHttp, body = pcall(function()
-				return httpGet(game, baseUrl .. key .. "?t=" .. tostring(os.clock()))
+				return httpGet(game, url)
 			end)
 			if okHttp and type(body) == "string" and #body > 0 then
-				src = stripBom(body)
+				local cleaned = stripBom(body)
+				if not isHtml404(cleaned) then
+					src = cleaned
+				elseif verboseWarnings then
+					warn("[ModuleLoader] HttpGet returned 404/HTML for " .. key .. " (" .. url .. ")")
+				end
 			end
 		end
 
@@ -106,10 +136,10 @@ function ModuleLoader.new(opts: LoaderOptions?): ModuleLoaderInstance
 			end
 		end
 
-		local loadstringFn = (loadstring :: any)
-		assert(type(loadstringFn) == "function", "Executor không hỗ trợ loadstring")
+		local lsFn = resolveLoadstring()
+		assert(type(lsFn) == "function", "Executor không hỗ trợ loadstring cho module: " .. key)
 
-		local fn, compileErr = loadstringFn(src, chunkName)
+		local fn, compileErr = (lsFn :: any)(src, chunkName)
 		assert(fn, "Lỗi biên dịch " .. key .. ": " .. tostring(compileErr))
 
 		local loaded = fn()

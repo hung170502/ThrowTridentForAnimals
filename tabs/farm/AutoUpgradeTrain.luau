@@ -170,4 +170,4 @@ function AutoUpgradeTrain.isRunning(): boolean
 	return isRunning
 end
 
-return UpgradeTab
+return AutoUpgradeTrain

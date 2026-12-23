@@ -49,33 +49,36 @@ local function normalizeBasePath(path: string): string
 end
 
 local function sanitizeRelPath(relPath: string): string
-	local cleaned = string.gsub(relPath, "^%./", "")
+	local cleaned = string.gsub(relPath, "\\", "/")
+	cleaned = string.gsub(cleaned, "^%./", "")
 	cleaned = string.gsub(cleaned, "^/", "")
 	return cleaned
 end
 
 local function isHtml404(text: string): boolean
-	local head = string.lower(string.sub(text, 1, 160))
-	return string.find(head, "<!doctype", 1, true) ~= nil
-		or string.find(head, "<html", 1, true) ~= nil
-		or string.find(head, "404: not found", 1, true) ~= nil
+	local sample = string.lower(string.sub(text, 1, 512))
+	return string.find(sample, "<!doctype", 1, true) ~= nil
+		or string.find(sample, "<html", 1, true) ~= nil
+		or string.find(sample, "404: not found", 1, true) ~= nil
 end
 
-local function resolveLoadstring(): ((string, string?) -> ((() -> any)?, string?))?
+local function compileSource(src: string, chunkName: string): (() -> any)?
 	local ls = (loadstring :: any)
-	if type(ls) == "function" then
-		return ls
+	if type(ls) ~= "function" then
+		return nil
 	end
 
-	local envFn = (getgenv :: any)
-	if type(envFn) == "function" then
-		local ok, env = pcall(envFn)
-		if ok and type(env) == "table" and type(env.loadstring) == "function" then
-			return env.loadstring
-		end
+	local ok2, fn2, err2 = pcall(ls, src, chunkName)
+	if ok2 and type(fn2) == "function" then
+		return fn2
 	end
 
-	return nil
+	local ok1, fn1, err1 = pcall(ls, src)
+	if ok1 and type(fn1) == "function" then
+		return fn1
+	end
+
+	error("Lỗi biên dịch " .. chunkName .. ": " .. tostring(err2 or err1 or fn2 or fn1))
 end
 
 function ModuleLoader.new(opts: LoaderOptions?): ModuleLoaderInstance
@@ -95,40 +98,42 @@ function ModuleLoader.new(opts: LoaderOptions?): ModuleLoaderInstance
 		local chunkName = "@" .. key
 		local url = baseUrl .. key .. "?t=" .. tostring(os.clock())
 
-		local httpGet = (game :: any).HttpGet
-		if type(httpGet) == "function" then
-			local okHttp, body = pcall(function()
-				return httpGet(game, url)
-			end)
-			if okHttp and type(body) == "string" and #body > 0 then
-				local cleaned = stripBom(body)
-				if not isHtml404(cleaned) then
-					src = cleaned
-				elseif verboseWarnings then
-					warn("[ModuleLoader] HttpGet returned 404/HTML for " .. key .. " (" .. url .. ")")
-				end
+		local okHttp, body = pcall(function()
+			return game:HttpGet(url)
+		end)
+		if okHttp and type(body) == "string" and #body > 0 then
+			local cleaned = stripBom(body)
+			if not isHtml404(cleaned) then
+				src = cleaned
+			elseif verboseWarnings then
+				warn("[ModuleLoader] HttpGet returned 404/HTML for " .. key)
 			end
 		end
 
-		local readfileFn = (readfile :: any)
-		local loadfileFn = (loadfile :: any)
-
 		if not src then
 			local fullPath = basePath .. key
-			if type(readfileFn) == "function" then
-				local okRead, diskSrc = pcall(readfileFn, fullPath)
-				if okRead and type(diskSrc) == "string" and #diskSrc > 0 then
+			local okRead, readFn = pcall(function()
+				return rawget(_G, "readfile")
+			end)
+			if okRead and type(readFn) == "function" then
+				local okDisk, diskSrc = pcall(readFn, fullPath)
+				if okDisk and type(diskSrc) == "string" and #diskSrc > 0 then
 					src = stripBom(diskSrc)
 					chunkName = fullPath
 				end
 			end
 
-			if not src and type(loadfileFn) == "function" then
-				local fn, err = loadfileFn(fullPath)
-				assert(fn, "Không thể load module " .. fullPath .. ": " .. tostring(err))
-				local loaded = fn()
-				cache[key] = loaded
-				return loaded
+			if not src then
+				local okLoad, loadFn = pcall(function()
+					return rawget(_G, "loadfile")
+				end)
+				if okLoad and type(loadFn) == "function" then
+					local fn, err = loadFn(fullPath)
+					assert(type(fn) == "function", "Không thể load module " .. fullPath .. ": " .. tostring(err))
+					local loaded = fn()
+					cache[key] = loaded
+					return loaded
+				end
 			end
 
 			if not src then
@@ -136,13 +141,11 @@ function ModuleLoader.new(opts: LoaderOptions?): ModuleLoaderInstance
 			end
 		end
 
-		local lsFn = resolveLoadstring()
-		assert(type(lsFn) == "function", "Executor không hỗ trợ loadstring cho module: " .. key)
+		local fn = compileSource(src, chunkName)
+		assert(type(fn) == "function", "Executor không hỗ trợ loadstring cho module: " .. key)
 
-		local fn, compileErr = (lsFn :: any)(src, chunkName)
-		assert(fn, "Lỗi biên dịch " .. key .. ": " .. tostring(compileErr))
-
-		local loaded = fn()
+		local okRun, loaded = pcall(fn)
+		assert(okRun, "Runtime lỗi " .. key .. ": " .. tostring(loaded))
 		cache[key] = loaded
 		return loaded
 	end

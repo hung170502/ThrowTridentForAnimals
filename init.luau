@@ -749,6 +749,8 @@ end
 buildInfoPage(homePage, "01", "NHÀ", "TỔNG QUAN", "Home")
 local stealCard = buildInfoPage(stealPage, "01", "Main", "CHỨC NĂNG Ném", "Throw")
 ctx.stealCard = stealCard
+local rotationCard = buildInfoPage(stealPage, "02", "Xoay vòng ưu tiên", "XOAY VÒNG ƯU TIÊN", "Throw")
+ctx.rotationCard = rotationCard
 buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
 
 if ThrowTab then

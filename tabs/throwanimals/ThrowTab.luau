@@ -377,7 +377,6 @@ function ThrowTab.mount(deps: MountDeps)
 	if state.autoPerfectCharge == nil then state.autoPerfectCharge = true end
 	if type(state.perfectChargeSec) ~= "number" then state.perfectChargeSec = 0.9 end
 
-	-- State xoay vòng ưu tiên giữa Throw & Train
 	if state.priorityRotateEnabled == nil then state.priorityRotateEnabled = false end
 	if type(state.priorityRotateMode) ~= "string" then state.priorityRotateMode = "Throw + Train" end
 	if type(state.prioritySwitchMode) ~= "string" then state.prioritySwitchMode = "Hẹn giờ" end
@@ -408,7 +407,6 @@ function ThrowTab.mount(deps: MountDeps)
 	local holdLbl: TextLabel? = nil
 	local repaintThrowFn: (() -> ())? = nil
 
-	-- UI refs cho Xoay vòng ưu tiên
 	local curValLbl: TextLabel? = nil
 	local afterValLbl: TextLabel? = nil
 	local nextValLbl: TextLabel? = nil
@@ -637,7 +635,6 @@ function ThrowTab.mount(deps: MountDeps)
 		end)
 	end
 
-	-- Logic Xoay vòng ưu tiên (Throw <-> Train)
 	local function setTrainEnabled(on: boolean)
 		state.autoTrainEnabled = on
 		if ctx and type(ctx.setAutoTrain) == "function" then
@@ -811,7 +808,6 @@ function ThrowTab.mount(deps: MountDeps)
 		lbl.Parent = holder
 		statusLbl = lbl
 
-		-- Helper: Hàng công tắc gạt (Toggle switch) thay cho nút button
 		local function makeToggleRow(
 			title: string,
 			getter: () -> boolean,
@@ -880,7 +876,6 @@ function ThrowTab.mount(deps: MountDeps)
 			return paint
 		end
 
-		-- Các dòng Toggle chính của Auto Throw
 		repaintThrowFn = makeToggleRow("Auto Throw", function() return state.autoThrowEnabled == true end, function(v)
 			if v then start() else stop() end
 		end, 2)
@@ -897,7 +892,6 @@ function ThrowTab.mount(deps: MountDeps)
 			state.autoTeleportToLaunch = v
 		end, 6)
 
-		-- Hàng căn thời gian nhả lực
 		local calRow = Instance.new("Frame")
 		calRow.Size = UDim2.new(1, 0, 0, 30)
 		calRow.BackgroundTransparency = 1
@@ -932,7 +926,6 @@ function ThrowTab.mount(deps: MountDeps)
 		holdLbl = holdBtn
 		makeCalBtn("+0.05s", 0.76, 0.24, 0.05)
 
-		-- Hàng thao tác nhanh
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, 0, 0, 30)
 		row.BackgroundTransparency = 1
@@ -966,31 +959,39 @@ function ThrowTab.mount(deps: MountDeps)
 		end)
 
 		-- ==============================================================
-		-- KHỐI XOAY VÒNG ƯU TIÊN (GIỐNG ẢNH MẪU)
+		-- KHỐI XOAY VÒNG ƯU TIÊN (ĐƯA XUỐNG MỤC 02)
 		-- ==============================================================
+		local rotHost = resolveHostContainer(ctx and (ctx.rotationCard or ctx.rotateCard)) or holder
+		if rotHost ~= holder and rotHost:IsA("GuiObject") and rotHost.AutomaticSize == Enum.AutomaticSize.None then
+			rotHost.AutomaticSize = Enum.AutomaticSize.Y
+		end
+
 		local rotCard = Instance.new("Frame")
 		rotCard.Name = "PriorityRotationCard"
 		rotCard.Size = UDim2.new(1, 0, 0, 0)
 		rotCard.AutomaticSize = Enum.AutomaticSize.Y
-		rotCard.BackgroundColor3 = bgCard
+		rotCard.BackgroundColor3 = (rotHost == holder) and bgCard or Color3.fromRGB(0, 0, 0)
+		rotCard.BackgroundTransparency = (rotHost == holder) and 0 or 1
 		rotCard.BorderSizePixel = 0
-		rotCard.LayoutOrder = 9
-		rotCard.Parent = holder
+		rotCard.LayoutOrder = (rotHost == holder) and 9 or 2
+		rotCard.Parent = rotHost
 
-		local rotCorner = Instance.new("UICorner")
-		rotCorner.CornerRadius = UDim.new(0, 10)
-		rotCorner.Parent = rotCard
+		if rotHost == holder then
+			local rotCorner = Instance.new("UICorner")
+			rotCorner.CornerRadius = UDim.new(0, 10)
+			rotCorner.Parent = rotCard
 
-		local rotStroke = Instance.new("UIStroke")
-		rotStroke.Color = lineCol
-		rotStroke.Thickness = 1
-		rotStroke.Parent = rotCard
+			local rotStroke = Instance.new("UIStroke")
+			rotStroke.Color = lineCol
+			rotStroke.Thickness = 1
+			rotStroke.Parent = rotCard
+		end
 
 		local rotPad = Instance.new("UIPadding")
-		rotPad.PaddingTop = UDim.new(0, 10)
-		rotPad.PaddingBottom = UDim.new(0, 10)
-		rotPad.PaddingLeft = UDim.new(0, 10)
-		rotPad.PaddingRight = UDim.new(0, 10)
+		rotPad.PaddingTop = UDim.new(0, (rotHost == holder) and 10 or 4)
+		rotPad.PaddingBottom = UDim.new(0, (rotHost == holder) and 10 or 4)
+		rotPad.PaddingLeft = UDim.new(0, (rotHost == holder) and 10 or 0)
+		rotPad.PaddingRight = UDim.new(0, (rotHost == holder) and 10 or 0)
 		rotPad.Parent = rotCard
 
 		local rotList = Instance.new("UIListLayout")
@@ -998,53 +999,10 @@ function ThrowTab.mount(deps: MountDeps)
 		rotList.SortOrder = Enum.SortOrder.LayoutOrder
 		rotList.Parent = rotCard
 
-		local rotHeader = Instance.new("Frame")
-		rotHeader.Size = UDim2.new(1, 0, 0, 22)
-		rotHeader.BackgroundTransparency = 1
-		rotHeader.LayoutOrder = 1
-		rotHeader.Parent = rotCard
-
-		local rotIconBg = Instance.new("Frame")
-		rotIconBg.Size = UDim2.fromOffset(22, 22)
-		rotIconBg.BackgroundColor3 = bgBtn
-		rotIconBg.BorderSizePixel = 0
-		rotIconBg.Parent = rotHeader
-		local rotIconCorner = Instance.new("UICorner")
-		rotIconCorner.CornerRadius = UDim.new(0, 6)
-		rotIconCorner.Parent = rotIconBg
-
-		local rotIconTxt = Instance.new("TextLabel")
-		rotIconTxt.Size = UDim2.fromScale(1, 1)
-		rotIconTxt.BackgroundTransparency = 1
-		rotIconTxt.Text = "↻"
-		rotIconTxt.TextColor3 = accent
-		rotIconTxt.Font = Enum.Font.GothamBold
-		rotIconTxt.TextSize = 13
-		rotIconTxt.Parent = rotIconBg
-
-		local rotTitle = Instance.new("TextLabel")
-		rotTitle.Size = UDim2.new(1, -30, 1, 0)
-		rotTitle.Position = UDim2.fromOffset(30, 0)
-		rotTitle.BackgroundTransparency = 1
-		rotTitle.Text = "XOAY VÒNG ƯU TIÊN"
-		rotTitle.TextColor3 = textCol
-		rotTitle.Font = Enum.Font.GothamBold
-		rotTitle.TextSize = 12
-		rotTitle.TextXAlignment = Enum.TextXAlignment.Left
-		rotTitle.Parent = rotHeader
-
-		local topLine = Instance.new("Frame")
-		topLine.Size = UDim2.new(1, 0, 0, 1)
-		topLine.BackgroundColor3 = lineCol
-		topLine.BorderSizePixel = 0
-		topLine.LayoutOrder = 2
-		topLine.Parent = rotCard
-
-		-- 3 cột: HIỆN TẠI | ĐỔI SAU | TIẾP THEO
 		local statsRow = Instance.new("Frame")
 		statsRow.Size = UDim2.new(1, 0, 0, 42)
 		statsRow.BackgroundTransparency = 1
-		statsRow.LayoutOrder = 3
+		statsRow.LayoutOrder = 1
 		statsRow.Parent = rotCard
 
 		local function makeStatCol(caption: string, glyph: string, xScale: number): TextLabel
@@ -1117,6 +1075,7 @@ function ThrowTab.mount(deps: MountDeps)
 			d.Parent = rotCard
 		end
 
+		makeDivider(2)
 		makeToggleRow("Xoay vòng ưu tiên", function()
 			return state.priorityRotateEnabled == true
 		end, function(v)
@@ -1125,8 +1084,8 @@ function ThrowTab.mount(deps: MountDeps)
 			else
 				stopRotation()
 			end
-		end, 4, rotCard)
-		makeDivider(5)
+		end, 3, rotCard)
+		makeDivider(4)
 
 		local function makePillCycleRow(labelText: string, options: { string }, getVal: () -> string, setVal: (string) -> (), order: number)
 			local r = Instance.new("Frame")
@@ -1183,20 +1142,19 @@ function ThrowTab.mount(deps: MountDeps)
 			{ "Throw + Train", "Chỉ Throw", "Chỉ Train" },
 			function() return state.priorityRotateMode end,
 			function(v) state.priorityRotateMode = v end,
-			6
+			5
 		)
-		makeDivider(7)
+		makeDivider(6)
 
 		makePillCycleRow(
 			"Chuyển",
 			{ "Hẹn giờ", "Mỗi ngày" },
 			function() return state.prioritySwitchMode end,
 			function(v) state.prioritySwitchMode = v end,
-			8
+			7
 		)
-		makeDivider(9)
+		makeDivider(8)
 
-		-- Thanh kéo Slider kiểu hình thoi + pill "5 min"
 		local function makeMinuteSliderRow(
 			labelText: string,
 			getMin: () -> number,
@@ -1312,15 +1270,15 @@ function ThrowTab.mount(deps: MountDeps)
 			"Số phút Throw",
 			function() return tonumber(state.priorityThrowMinutes) or 5 end,
 			function(v) state.priorityThrowMinutes = v end,
-			10
+			9
 		)
-		makeDivider(11)
+		makeDivider(10)
 
 		makeMinuteSliderRow(
 			"Số phút Train",
 			function() return tonumber(state.priorityTrainMinutes) or 5 end,
 			function(v) state.priorityTrainMinutes = v end,
-			12
+			11
 		)
 
 		table.insert(connections, localPlayer:GetAttributeChangedSignal("ThrowPhase"):Connect(function()

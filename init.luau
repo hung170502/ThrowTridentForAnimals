@@ -304,7 +304,6 @@ state.autoUpgradePen = (type(state.autoUpgradePen) == "boolean") and state.autoU
 state.autoUpgradePond = (type(state.autoUpgradePond) == "boolean") and state.autoUpgradePond or false
 state.autoUpgradeTrain = (type(state.autoUpgradeTrain) == "boolean") and state.autoUpgradeTrain or false
 
--- Luôn bật mặc định theo yêu cầu
 local function loadRecoveryPrefs(): (boolean, boolean)
 	local rejoinOnKick = true
 	local autoLoadScript = true
@@ -730,14 +729,14 @@ local function mountTab(mod, page: Instance, tabCtx)
 	return nil
 end
 
-local function buildInfoPage(page: Instance, idxTag: string, titleText: string, cardTitle: string, routeId: string)
+local function buildInfoPage(page: Instance, idxTag: string, titleText: string, cardTitle: string, routeId: string, headerOrder: number?, cardOrder: number?)
 	local subCard: any = nil
 	if type(components) == "table" then
 		if type(components.createSectionHeader) == "function" then
-			pcall(components.createSectionHeader, page, idxTag, titleText, 1)
+			pcall(components.createSectionHeader, page, idxTag, titleText, headerOrder or 1)
 		end
 		if type(components.createSubGroupCard) == "function" then
-			local ok, card = pcall(components.createSubGroupCard, page, cardTitle, 2, routeId)
+			local ok, card = pcall(components.createSubGroupCard, page, cardTitle, cardOrder or 2, routeId)
 			if ok then
 				subCard = card
 			end
@@ -746,12 +745,12 @@ local function buildInfoPage(page: Instance, idxTag: string, titleText: string, 
 	return subCard
 end
 
-buildInfoPage(homePage, "01", "NHÀ", "TỔNG QUAN", "Home")
-local stealCard = buildInfoPage(stealPage, "01", "Main", "CHỨC NĂNG Ném", "Throw")
+buildInfoPage(homePage, "01", "NHÀ", "TỔNG QUAN", "Home", 1, 2)
+local stealCard = buildInfoPage(stealPage, "01", "Main", "CHỨC NĂNG Ném", "Throw", 1, 2)
 ctx.stealCard = stealCard
-local rotationCard = buildInfoPage(stealPage, "02", "Xoay vòng ưu tiên", "XOAY VÒNG ƯU TIÊN", "Throw")
+local rotationCard = buildInfoPage(stealPage, "02", "Xoay vòng ưu tiên", "XOAY VÒNG ƯU TIÊN", "Throw", 3, 4)
 ctx.rotationCard = rotationCard
-buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events")
+buildInfoPage(eventsPage, "04", "SỰ KIỆN", "SỰ KIỆN HIỆN TẠI", "Events", 1, 2)
 
 if ThrowTab then
 	local okTh, resTh = pcall(mountTab, ThrowTab, stealPage, ctx)
@@ -763,9 +762,9 @@ if TrainTab then
 end
 if PlayerTab then
 	local okP, resP = pcall(mountTab, PlayerTab, playerPage, ctx)
-	if okP then playerRefs = resP else buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player") end
+	if okP then playerRefs = resP else buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player", 1, 2) end
 else
-	buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player")
+	buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player", 1, 2)
 end
 if SystemTab then
 	local okSys, resSys = pcall(mountTab, SystemTab, sysPage, ctx)
@@ -776,7 +775,6 @@ if UITab then
 	if okUi then uiRefs = resUi else warn("[DivineHub] UITab mount failed:", tostring(resUi)) end
 end
 
--- Nối Xoay vòng ưu tiên với TrainTab
 ctx.setAutoTrain = function(enabled: boolean)
 	local want = enabled == true
 	state.autoTrainEnabled = want

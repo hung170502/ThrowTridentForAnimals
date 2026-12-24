@@ -1,10 +1,17 @@
 -- DivineHub/ui/Window.luau
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
+
+local FPS_ICON_ID = "rbxassetid://128279962545721"
+local PING_ICON_ID = "rbxassetid://104941258142372"
 
 local Window = {}
 
 function Window.new(playerGui, state)
 	state = type(state) == "table" and state or {}
+	local localPlayer = Players.LocalPlayer
 
 	local screenGui = Instance.new("ScreenGui")
 	screenGui.Name = "DivineStyleHubUI"
@@ -276,7 +283,7 @@ function Window.new(playerGui, state)
 	topDivider.Parent = topBar
 
 	local pageTitleLabel = Instance.new("TextLabel")
-	pageTitleLabel.Size = UDim2.new(1, -240, 1, 0)
+	pageTitleLabel.Size = UDim2.new(1, -390, 1, 0)
 	pageTitleLabel.Position = UDim2.fromOffset(22, 0)
 	pageTitleLabel.BackgroundTransparency = 1
 	pageTitleLabel.Font = Enum.Font.GothamBold
@@ -298,9 +305,104 @@ function Window.new(playerGui, state)
 	collapseBtn.Parent = topBar
 	Instance.new("UICorner", collapseBtn).CornerRadius = UDim.new(0, 6)
 
+	-- FPS | MS Pill
+	local perfPill = Instance.new("Frame")
+	perfPill.Name = "PerfPill"
+	perfPill.AutomaticSize = Enum.AutomaticSize.X
+	perfPill.Size = UDim2.fromOffset(0, 26)
+	perfPill.Position = UDim2.new(1, -72, 0.5, -13)
+	perfPill.AnchorPoint = Vector2.new(1, 0)
+	perfPill.BackgroundColor3 = Color3.fromRGB(24, 26, 44)
+	perfPill.BorderSizePixel = 0
+	perfPill.Parent = topBar
+	Instance.new("UICorner", perfPill).CornerRadius = UDim.new(1, 0)
+
+	local perfStroke = Instance.new("UIStroke")
+	perfStroke.Color = Color3.fromRGB(56, 58, 88)
+	perfStroke.Thickness = 1
+	perfStroke.Transparency = 0.35
+	perfStroke.Parent = perfPill
+
+	local perfPad = Instance.new("UIPadding")
+	perfPad.PaddingLeft = UDim.new(0, 10)
+	perfPad.PaddingRight = UDim.new(0, 10)
+	perfPad.Parent = perfPill
+
+	local perfLayout = Instance.new("UIListLayout")
+	perfLayout.FillDirection = Enum.FillDirection.Horizontal
+	perfLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	perfLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	perfLayout.Padding = UDim.new(0, 6)
+	perfLayout.Parent = perfPill
+
+	local fpsIcon = Instance.new("ImageLabel")
+	fpsIcon.Name = "FpsIcon"
+	fpsIcon.Size = UDim2.fromOffset(14, 14)
+	fpsIcon.BackgroundTransparency = 1
+	fpsIcon.Image = FPS_ICON_ID
+	fpsIcon.ImageColor3 = Color3.fromRGB(235, 198, 92)
+	fpsIcon.ScaleType = Enum.ScaleType.Fit
+	fpsIcon.Parent = perfPill
+
+	local fpsVal = Instance.new("TextLabel")
+	fpsVal.AutomaticSize = Enum.AutomaticSize.X
+	fpsVal.Size = UDim2.fromOffset(0, 18)
+	fpsVal.BackgroundTransparency = 1
+	fpsVal.Font = Enum.Font.GothamBlack
+	fpsVal.TextSize = 12
+	fpsVal.TextColor3 = Color3.fromRGB(235, 198, 92)
+	fpsVal.Text = "60"
+	fpsVal.Parent = perfPill
+
+	local fpsUnit = Instance.new("TextLabel")
+	fpsUnit.AutomaticSize = Enum.AutomaticSize.X
+	fpsUnit.Size = UDim2.fromOffset(0, 18)
+	fpsUnit.BackgroundTransparency = 1
+	fpsUnit.Font = Enum.Font.GothamBold
+	fpsUnit.TextSize = 10
+	fpsUnit.TextColor3 = Color3.fromRGB(135, 143, 172)
+	fpsUnit.Text = "FPS"
+	fpsUnit.Parent = perfPill
+
+	local perfDiv = Instance.new("Frame")
+	perfDiv.Size = UDim2.fromOffset(1, 13)
+	perfDiv.BackgroundColor3 = Color3.fromRGB(88, 94, 124)
+	perfDiv.BorderSizePixel = 0
+	perfDiv.Parent = perfPill
+
+	local pingIcon = Instance.new("ImageLabel")
+	pingIcon.Name = "PingIcon"
+	pingIcon.Size = UDim2.fromOffset(14, 14)
+	pingIcon.BackgroundTransparency = 1
+	pingIcon.Image = PING_ICON_ID
+	pingIcon.ImageColor3 = Color3.fromRGB(122, 226, 142)
+	pingIcon.ScaleType = Enum.ScaleType.Fit
+	pingIcon.Parent = perfPill
+
+	local pingVal = Instance.new("TextLabel")
+	pingVal.AutomaticSize = Enum.AutomaticSize.X
+	pingVal.Size = UDim2.fromOffset(0, 18)
+	pingVal.BackgroundTransparency = 1
+	pingVal.Font = Enum.Font.GothamBlack
+	pingVal.TextSize = 12
+	pingVal.TextColor3 = Color3.fromRGB(122, 226, 142)
+	pingVal.Text = "0"
+	pingVal.Parent = perfPill
+
+	local pingUnit = Instance.new("TextLabel")
+	pingUnit.AutomaticSize = Enum.AutomaticSize.X
+	pingUnit.Size = UDim2.fromOffset(0, 18)
+	pingUnit.BackgroundTransparency = 1
+	pingUnit.Font = Enum.Font.GothamBold
+	pingUnit.TextSize = 10
+	pingUnit.TextColor3 = Color3.fromRGB(135, 143, 172)
+	pingUnit.Text = "MS"
+	pingUnit.Parent = perfPill
+
+	-- Status Pill (đặt bên trái PerfPill để tránh chồng lấn)
 	local statusPill = Instance.new("TextLabel")
-	statusPill.Size = UDim2.fromOffset(132, 24)
-	statusPill.Position = UDim2.new(1, -178, 0.5, -12)
+	statusPill.Size = UDim2.fromOffset(104, 24)
+	statusPill.Position = UDim2.new(1, -246, 0.5, -12)
 	statusPill.AnchorPoint = Vector2.new(1, 0)
 	statusPill.BackgroundColor3 = Color3.fromRGB(27, 29, 50)
 	statusPill.TextColor3 = Color3.fromRGB(152, 156, 188)
@@ -315,6 +417,59 @@ function Window.new(playerGui, state)
 	pillPad.PaddingLeft = UDim.new(0, 10)
 	pillPad.PaddingRight = UDim.new(0, 10)
 	pillPad.Parent = statusPill
+
+	-- Perf Loop
+	do
+		local frames = 0
+		local elapsed = 0
+		local conn: RBXScriptConnection?
+		conn = RunService.RenderStepped:Connect(function(dt: number)
+			if not screenGui.Parent then
+				if conn then
+					conn:Disconnect()
+				end
+				return
+			end
+			frames += 1
+			elapsed += dt
+			if elapsed < 0.5 then
+				return
+			end
+
+			local fps = math.clamp(math.round(frames / elapsed), 1, 999)
+			frames = 0
+			elapsed = 0
+
+			fpsVal.Text = tostring(fps)
+			local fpsColor = (fps >= 55) and Color3.fromRGB(122, 226, 142)
+				or (fps >= 35) and Color3.fromRGB(235, 198, 92)
+				or Color3.fromRGB(245, 108, 122)
+			fpsVal.TextColor3 = fpsColor
+			fpsIcon.ImageColor3 = fpsColor
+
+			local pingMs = 0
+			local okPing, pingItem = pcall(function()
+				return Stats.Network.ServerStatsItem["Data Ping"]
+			end)
+			if okPing and pingItem then
+				pingMs = math.round(tonumber(pingItem:GetValue()) or 0)
+			elseif localPlayer then
+				local okAttr, netPing = pcall(function()
+					return localPlayer:GetNetworkPing() * 1000
+				end)
+				if okAttr then
+					pingMs = math.round(tonumber(netPing) or 0)
+				end
+			end
+
+			pingVal.Text = tostring(pingMs)
+			local pingColor = (pingMs <= 90) and Color3.fromRGB(122, 226, 142)
+				or (pingMs <= 180) and Color3.fromRGB(235, 198, 92)
+				or Color3.fromRGB(245, 108, 122)
+			pingVal.TextColor3 = pingColor
+			pingIcon.ImageColor3 = pingColor
+		end)
+	end
 
 	-- Dragging TopBar
 	do
@@ -403,6 +558,7 @@ function Window.new(playerGui, state)
 		topDivider = topDivider,
 		pageTitleLabel = pageTitleLabel,
 		statusPill = statusPill,
+		perfPill = perfPill,
 		collapseBtn = collapseBtn,
 		contentScroll = contentScroll,
 	}

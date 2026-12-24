@@ -15,6 +15,8 @@ SidebarIcons.FALLBACK_IDS = {
 	default_icon = "rbxassetid://112330254035751",
 	quick_bar = "rbxassetid://109718589733073",
 	chevron_right = "rbxassetid://101007429951147",
+	fps = "rbxassetid://128279962545721",
+	ping = "rbxassetid://104941258142372",
 }
 
 SidebarIcons.KEY_ALIASES = {
@@ -41,6 +43,10 @@ SidebarIcons.KEY_ALIASES = {
 	["sliders"] = "sliders",
 	["giao dien"] = "sliders",
 	["giao diện"] = "sliders",
+	["fps"] = "fps",
+	["ping"] = "ping",
+	["ms"] = "ping",
+	["wifi"] = "ping",
 }
 
 function SidebarIcons.resolveKey(rawKey: any, titleHint: any?): string

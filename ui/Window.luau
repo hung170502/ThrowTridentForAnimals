@@ -1,4 +1,5 @@
 -- DivineHub/ui/Window.luau
+--!strict
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
@@ -283,7 +284,7 @@ function Window.new(playerGui, state)
 	topDivider.Parent = topBar
 
 	local pageTitleLabel = Instance.new("TextLabel")
-	pageTitleLabel.Size = UDim2.new(1, -390, 1, 0)
+	pageTitleLabel.Size = UDim2.new(1, -240, 1, 0)
 	pageTitleLabel.Position = UDim2.fromOffset(22, 0)
 	pageTitleLabel.BackgroundTransparency = 1
 	pageTitleLabel.Font = Enum.Font.GothamBold
@@ -305,104 +306,9 @@ function Window.new(playerGui, state)
 	collapseBtn.Parent = topBar
 	Instance.new("UICorner", collapseBtn).CornerRadius = UDim.new(0, 6)
 
-	-- FPS | MS Pill
-	local perfPill = Instance.new("Frame")
-	perfPill.Name = "PerfPill"
-	perfPill.AutomaticSize = Enum.AutomaticSize.X
-	perfPill.Size = UDim2.fromOffset(0, 26)
-	perfPill.Position = UDim2.new(1, -72, 0.5, -13)
-	perfPill.AnchorPoint = Vector2.new(1, 0)
-	perfPill.BackgroundColor3 = Color3.fromRGB(24, 26, 44)
-	perfPill.BorderSizePixel = 0
-	perfPill.Parent = topBar
-	Instance.new("UICorner", perfPill).CornerRadius = UDim.new(1, 0)
-
-	local perfStroke = Instance.new("UIStroke")
-	perfStroke.Color = Color3.fromRGB(56, 58, 88)
-	perfStroke.Thickness = 1
-	perfStroke.Transparency = 0.35
-	perfStroke.Parent = perfPill
-
-	local perfPad = Instance.new("UIPadding")
-	perfPad.PaddingLeft = UDim.new(0, 10)
-	perfPad.PaddingRight = UDim.new(0, 10)
-	perfPad.Parent = perfPill
-
-	local perfLayout = Instance.new("UIListLayout")
-	perfLayout.FillDirection = Enum.FillDirection.Horizontal
-	perfLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	perfLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	perfLayout.Padding = UDim.new(0, 6)
-	perfLayout.Parent = perfPill
-
-	local fpsIcon = Instance.new("ImageLabel")
-	fpsIcon.Name = "FpsIcon"
-	fpsIcon.Size = UDim2.fromOffset(14, 14)
-	fpsIcon.BackgroundTransparency = 1
-	fpsIcon.Image = FPS_ICON_ID
-	fpsIcon.ImageColor3 = Color3.fromRGB(235, 198, 92)
-	fpsIcon.ScaleType = Enum.ScaleType.Fit
-	fpsIcon.Parent = perfPill
-
-	local fpsVal = Instance.new("TextLabel")
-	fpsVal.AutomaticSize = Enum.AutomaticSize.X
-	fpsVal.Size = UDim2.fromOffset(0, 18)
-	fpsVal.BackgroundTransparency = 1
-	fpsVal.Font = Enum.Font.GothamBlack
-	fpsVal.TextSize = 12
-	fpsVal.TextColor3 = Color3.fromRGB(235, 198, 92)
-	fpsVal.Text = "60"
-	fpsVal.Parent = perfPill
-
-	local fpsUnit = Instance.new("TextLabel")
-	fpsUnit.AutomaticSize = Enum.AutomaticSize.X
-	fpsUnit.Size = UDim2.fromOffset(0, 18)
-	fpsUnit.BackgroundTransparency = 1
-	fpsUnit.Font = Enum.Font.GothamBold
-	fpsUnit.TextSize = 10
-	fpsUnit.TextColor3 = Color3.fromRGB(135, 143, 172)
-	fpsUnit.Text = "FPS"
-	fpsUnit.Parent = perfPill
-
-	local perfDiv = Instance.new("Frame")
-	perfDiv.Size = UDim2.fromOffset(1, 13)
-	perfDiv.BackgroundColor3 = Color3.fromRGB(88, 94, 124)
-	perfDiv.BorderSizePixel = 0
-	perfDiv.Parent = perfPill
-
-	local pingIcon = Instance.new("ImageLabel")
-	pingIcon.Name = "PingIcon"
-	pingIcon.Size = UDim2.fromOffset(14, 14)
-	pingIcon.BackgroundTransparency = 1
-	pingIcon.Image = PING_ICON_ID
-	pingIcon.ImageColor3 = Color3.fromRGB(122, 226, 142)
-	pingIcon.ScaleType = Enum.ScaleType.Fit
-	pingIcon.Parent = perfPill
-
-	local pingVal = Instance.new("TextLabel")
-	pingVal.AutomaticSize = Enum.AutomaticSize.X
-	pingVal.Size = UDim2.fromOffset(0, 18)
-	pingVal.BackgroundTransparency = 1
-	pingVal.Font = Enum.Font.GothamBlack
-	pingVal.TextSize = 12
-	pingVal.TextColor3 = Color3.fromRGB(122, 226, 142)
-	pingVal.Text = "0"
-	pingVal.Parent = perfPill
-
-	local pingUnit = Instance.new("TextLabel")
-	pingUnit.AutomaticSize = Enum.AutomaticSize.X
-	pingUnit.Size = UDim2.fromOffset(0, 18)
-	pingUnit.BackgroundTransparency = 1
-	pingUnit.Font = Enum.Font.GothamBold
-	pingUnit.TextSize = 10
-	pingUnit.TextColor3 = Color3.fromRGB(135, 143, 172)
-	pingUnit.Text = "MS"
-	pingUnit.Parent = perfPill
-
-	-- Status Pill (đặt bên trái PerfPill để tránh chồng lấn)
 	local statusPill = Instance.new("TextLabel")
-	statusPill.Size = UDim2.fromOffset(104, 24)
-	statusPill.Position = UDim2.new(1, -246, 0.5, -12)
+	statusPill.Size = UDim2.fromOffset(132, 24)
+	statusPill.Position = UDim2.new(1, -178, 0.5, -12)
 	statusPill.AnchorPoint = Vector2.new(1, 0)
 	statusPill.BackgroundColor3 = Color3.fromRGB(27, 29, 50)
 	statusPill.TextColor3 = Color3.fromRGB(152, 156, 188)
@@ -417,6 +323,130 @@ function Window.new(playerGui, state)
 	pillPad.PaddingLeft = UDim.new(0, 10)
 	pillPad.PaddingRight = UDim.new(0, 10)
 	pillPad.Parent = statusPill
+
+	-- Floating FPS | MS Pill (tách rời hoàn toàn khỏi MainWindow, nổi phía trên mép phải ngoài)
+	local perfPill = Instance.new("Frame")
+	perfPill.Name = "PerfPill"
+	perfPill.AutomaticSize = Enum.AutomaticSize.X
+	perfPill.Size = UDim2.fromOffset(0, 32)
+	perfPill.Position = UDim2.new(0.5, 0, 0, 12)
+	perfPill.AnchorPoint = Vector2.new(0.5, 0)
+	perfPill.BackgroundColor3 = Color3.fromRGB(20, 22, 39)
+	perfPill.BackgroundTransparency = 0.04
+	perfPill.BorderSizePixel = 0
+	perfPill.ZIndex = 50
+	perfPill.Parent = screenGui
+	Instance.new("UICorner", perfPill).CornerRadius = UDim.new(1, 0)
+
+	local perfStroke = Instance.new("UIStroke")
+	perfStroke.Color = Color3.fromRGB(72, 76, 118)
+	perfStroke.Thickness = 1.1
+	perfStroke.Transparency = 0.25
+	perfStroke.Parent = perfPill
+
+	local perfPad = Instance.new("UIPadding")
+	perfPad.PaddingLeft = UDim.new(0, 12)
+	perfPad.PaddingRight = UDim.new(0, 12)
+	perfPad.Parent = perfPill
+
+	local perfLayout = Instance.new("UIListLayout")
+	perfLayout.FillDirection = Enum.FillDirection.Horizontal
+	perfLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	perfLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	perfLayout.Padding = UDim.new(0, 7)
+	perfLayout.Parent = perfPill
+
+	local fpsIcon = Instance.new("ImageLabel")
+	fpsIcon.Name = "FpsIcon"
+	fpsIcon.Size = UDim2.fromOffset(15, 15)
+	fpsIcon.BackgroundTransparency = 1
+	fpsIcon.Image = FPS_ICON_ID
+	fpsIcon.ImageColor3 = Color3.fromRGB(235, 198, 92)
+	fpsIcon.ScaleType = Enum.ScaleType.Fit
+	fpsIcon.ZIndex = 51
+	fpsIcon.Parent = perfPill
+
+	local fpsVal = Instance.new("TextLabel")
+	fpsVal.AutomaticSize = Enum.AutomaticSize.X
+	fpsVal.Size = UDim2.fromOffset(0, 18)
+	fpsVal.BackgroundTransparency = 1
+	fpsVal.Font = Enum.Font.GothamBlack
+	fpsVal.TextSize = 13
+	fpsVal.TextColor3 = Color3.fromRGB(235, 198, 92)
+	fpsVal.Text = "60"
+	fpsVal.ZIndex = 51
+	fpsVal.Parent = perfPill
+
+	local fpsUnit = Instance.new("TextLabel")
+	fpsUnit.AutomaticSize = Enum.AutomaticSize.X
+	fpsUnit.Size = UDim2.fromOffset(0, 18)
+	fpsUnit.BackgroundTransparency = 1
+	fpsUnit.Font = Enum.Font.GothamBold
+	fpsUnit.TextSize = 10.5
+	fpsUnit.TextColor3 = Color3.fromRGB(135, 143, 172)
+	fpsUnit.Text = "FPS"
+	fpsUnit.ZIndex = 51
+	fpsUnit.Parent = perfPill
+
+	local perfDiv = Instance.new("Frame")
+	perfDiv.Size = UDim2.fromOffset(1, 14)
+	perfDiv.BackgroundColor3 = Color3.fromRGB(88, 94, 124)
+	perfDiv.BorderSizePixel = 0
+	perfDiv.ZIndex = 51
+	perfDiv.Parent = perfPill
+
+	local pingIcon = Instance.new("ImageLabel")
+	pingIcon.Name = "PingIcon"
+	pingIcon.Size = UDim2.fromOffset(15, 15)
+	pingIcon.BackgroundTransparency = 1
+	pingIcon.Image = PING_ICON_ID
+	pingIcon.ImageColor3 = Color3.fromRGB(122, 226, 142)
+	pingIcon.ScaleType = Enum.ScaleType.Fit
+	pingIcon.ZIndex = 51
+	pingIcon.Parent = perfPill
+
+	local pingVal = Instance.new("TextLabel")
+	pingVal.AutomaticSize = Enum.AutomaticSize.X
+	pingVal.Size = UDim2.fromOffset(0, 18)
+	pingVal.BackgroundTransparency = 1
+	pingVal.Font = Enum.Font.GothamBlack
+	pingVal.TextSize = 13
+	pingVal.TextColor3 = Color3.fromRGB(122, 226, 142)
+	pingVal.Text = "0"
+	pingVal.ZIndex = 51
+	pingVal.Parent = perfPill
+
+	local pingUnit = Instance.new("TextLabel")
+	pingUnit.AutomaticSize = Enum.AutomaticSize.X
+	pingUnit.Size = UDim2.fromOffset(0, 18)
+	pingUnit.BackgroundTransparency = 1
+	pingUnit.Font = Enum.Font.GothamBold
+	pingUnit.TextSize = 10.5
+	pingUnit.TextColor3 = Color3.fromRGB(135, 143, 172)
+	pingUnit.Text = "MS"
+	pingUnit.ZIndex = 51
+	pingUnit.Parent = perfPill
+
+	local function syncPerfPillPosition()
+		if not perfPill.Parent or not mainFrame.Parent then
+			return
+		end
+		local absPos = mainFrame.AbsolutePosition
+		local absSize = mainFrame.AbsoluteSize
+		local pillW = perfPill.AbsoluteSize.X
+		local targetX = absPos.X + absSize.X - pillW
+		local targetY = absPos.Y - 40
+		if targetY < 8 then
+			targetY = 8
+		end
+		perfPill.AnchorPoint = Vector2.new(0, 0)
+		perfPill.Position = UDim2.fromOffset(targetX, targetY)
+	end
+
+	task.defer(syncPerfPillPosition)
+	mainFrame:GetPropertyChangedSignal("AbsolutePosition"):Connect(syncPerfPillPosition)
+	mainFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncPerfPillPosition)
+	perfPill:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncPerfPillPosition)
 
 	-- Perf Loop
 	do
@@ -530,6 +560,7 @@ function Window.new(playerGui, state)
 		rightPanel.Position = state.minimized and UDim2.fromOffset(0, 0) or UDim2.fromOffset(SIDEBAR_WIDTH, 0)
 		mainFrame.Size = state.minimized and UDim2.fromOffset(420, 48) or UDim2.fromOffset(780, 480)
 		collapseBtn.Text = state.minimized and "+" or "-"
+		task.defer(syncPerfPillPosition)
 	end)
 
 	return {

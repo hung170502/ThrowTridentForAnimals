@@ -183,6 +183,7 @@ local SidebarZigZagMod = safeLoad("ui/SidebarZigZag.luau")
 local SubGroupIconsMod = safeLoad("ui/SubGroupIcons.luau")
 
 local TrainTab = loadRepoModule("tabs/farm/TrainTab.luau")
+local PetTab = safeLoad("tabs/pet/PetTab.luau")
 local SystemTab = loadRepoModule("tabs/SystemTab.luau")
 local UITab = loadRepoModule("tabs/UITab.luau")
 local ThrowTab = loadRepoModule("tabs/throwanimals/ThrowTab.luau")
@@ -448,6 +449,9 @@ local function renderHubStatus()
 	elseif state.autoTrainEnabled then
 		pill.Text = "AUTO TRAIN: ON"
 		pill.TextColor3 = pal.Accent
+	elseif state.autoEquipBest then
+		pill.Text = "AUTO PET: ON"
+		pill.TextColor3 = pal.Accent
 	else
 		pill.Text = "IDLE"
 		pill.TextColor3 = pal.Muted
@@ -457,6 +461,7 @@ end
 local homePage = sidebar.createRoutePage("Home")
 local stealPage = sidebar.createRoutePage("Steal")
 local farmPage = sidebar.createRoutePage("Farm")
+local petPage = sidebar.createRoutePage("Pet")
 local eventsPage = sidebar.createRoutePage("Events")
 local playerPage = sidebar.createRoutePage("Player")
 local sysPage = sidebar.createRoutePage("System")
@@ -465,21 +470,22 @@ local uiPage = sidebar.createRoutePage("UI")
 local homeBtn = sidebar.createMainNavItem("Home", "Nhà", "home", 1, false)
 local stealBtn = sidebar.createMainNavItem("Steal", "Trộm", "egg", 2, false)
 local farmBtn = sidebar.createMainNavItem("Farm", "Farm", "farm", 3, false)
-local eventsBtn = sidebar.createMainNavItem("Events", "Sự kiện", "event", 4, false)
-local playerBtn = sidebar.createMainNavItem("Player", "Người chơi", "player", 5, false)
+local petBtn = sidebar.createMainNavItem("Pet", "Pet", "egg", 4, false)
+local eventsBtn = sidebar.createMainNavItem("Events", "Sự kiện", "event", 5, false)
+local playerBtn = sidebar.createMainNavItem("Player", "Người chơi", "player", 6, false)
 
-local sysBtn = sidebar.createMainNavItem("System", "Hệ thống", "settings", 6, true)
-local serverSubBtn = sidebar.createSubNavItem("Server", "Server", "System", 7, 16, 48)
-local webhookSubBtn = sidebar.createSubNavItem("Webhook", "Webhook", "System", 8, 28, 48)
-local optimizeSubBtn = sidebar.createSubNavItem("Optimize", "Tối ưu", "System", 9, 16, 48)
-local uiSubBtn = sidebar.createSubNavItem("UI", "Giao diện", "System", 10, 28, 48)
-local configSubBtn = sidebar.createSubNavItem("Config", "Cấu hình", "System", 11, 16, 48)
+local sysBtn = sidebar.createMainNavItem("System", "Hệ thống", "settings", 7, true)
+local serverSubBtn = sidebar.createSubNavItem("Server", "Server", "System", 8, 16, 48)
+local webhookSubBtn = sidebar.createSubNavItem("Webhook", "Webhook", "System", 9, 28, 48)
+local optimizeSubBtn = sidebar.createSubNavItem("Optimize", "Tối ưu", "System", 10, 16, 48)
+local uiSubBtn = sidebar.createSubNavItem("UI", "Giao diện", "System", 11, 28, 48)
+local configSubBtn = sidebar.createSubNavItem("Config", "Cấu hình", "System", 12, 16, 48)
 
 if type(sidebar.setGroupExpanded) == "function" then
 	pcall(sidebar.setGroupExpanded, "System", true)
 end
 
-local trainRefs, throwRefs, systemRefs, uiRefs, playerRefs
+local trainRefs, throwRefs, petRefs, systemRefs, uiRefs, playerRefs
 local isProgrammaticScroll = false
 
 local function applyNavSelectionStyles(pal)
@@ -609,7 +615,7 @@ local function applyAllStyles()
 			end
 		end
 
-		for _, r in ipairs({ trainRefs, throwRefs }) do
+		for _, r in ipairs({ trainRefs, throwRefs, petRefs }) do
 			if r and type(r.infoCells) == "table" then
 				for _, infoCell in ipairs(r.infoCells) do if infoCell then infoCell.TextColor3 = pal.Text end end
 			end
@@ -645,6 +651,7 @@ local ctx: { [string]: any } = {
 		Home = homePage,
 		Steal = stealPage,
 		Farm = farmPage,
+		Pet = petPage,
 		Events = eventsPage,
 		Player = playerPage,
 		System = sysPage,
@@ -653,6 +660,7 @@ local ctx: { [string]: any } = {
 	homePage = homePage,
 	stealPage = stealPage,
 	farmPage = farmPage,
+	petPage = petPage,
 	eventsPage = eventsPage,
 	playerPage = playerPage,
 	sysPage = sysPage,
@@ -669,6 +677,11 @@ local ctx: { [string]: any } = {
 		if state.autoLoadScript == true then
 			queuedThisSession = false
 			queueHubAutoLoad()
+		end
+	end,
+	togglePet = function(petId: any)
+		if petRefs and type(petRefs.togglePet) == "function" then
+			pcall(petRefs.togglePet, petId)
 		end
 	end,
 }
@@ -760,6 +773,10 @@ if TrainTab then
 	local okTrain, resTrain = pcall(mountTab, TrainTab, farmPage, ctx)
 	if okTrain then trainRefs = resTrain else warn("[DivineHub] TrainTab mount failed:", tostring(resTrain)) end
 end
+if PetTab then
+	local okPet, resPet = pcall(mountTab, PetTab, petPage, ctx)
+	if okPet then petRefs = resPet else warn("[DivineHub] PetTab mount failed:", tostring(resPet)) end
+end
 if PlayerTab then
 	local okP, resP = pcall(mountTab, PlayerTab, playerPage, ctx)
 	if okP then playerRefs = resP else buildInfoPage(playerPage, "05", "NGƯỜI CHƠI", "THÔNG TIN NGƯỜI CHƠI", "Player", 1, 2) end
@@ -835,6 +852,8 @@ local function selectRoute(routeId: string)
 	local navInfo = sidebar.navButtons and sidebar.navButtons[routeId]
 	if navInfo and window and window.pageTitleLabel then
 		window.pageTitleLabel.Text = isSystemGroup and "HỆ THỐNG" or (navInfo.title or routeId)
+	elseif window and window.pageTitleLabel then
+		window.pageTitleLabel.Text = string.upper(routeId)
 	end
 	applyAllStyles()
 	if isSystemGroup then scrollToSystemSection(routeId) end
@@ -859,12 +878,14 @@ if window and typeof(window.contentScroll) == "Instance" then
 end
 
 local function bindClick(btn, routeId: string)
-	if typeof(btn) == "Instance" and btn:IsA("GuiButton") then
-		btn.MouseButton1Click:Connect(function() selectRoute(routeId) end)
+	local target = (type(btn) == "table" and btn.button) or btn
+	if typeof(target) == "Instance" and target:IsA("GuiButton") then
+		target.MouseButton1Click:Connect(function() selectRoute(routeId) end)
 	end
 end
 bindClick(homeBtn, "Home"); bindClick(stealBtn, "Steal"); bindClick(farmBtn, "Farm")
-bindClick(eventsBtn, "Events"); bindClick(playerBtn, "Player"); bindClick(sysBtn, "System")
+bindClick(petBtn, "Pet"); bindClick(eventsBtn, "Events"); bindClick(playerBtn, "Player")
+bindClick(sysBtn, "System")
 bindClick(serverSubBtn, "Server"); bindClick(webhookSubBtn, "Webhook"); bindClick(optimizeSubBtn, "Optimize")
 bindClick(uiSubBtn, "UI"); bindClick(configSubBtn, "Config")
 
@@ -901,8 +922,10 @@ local alive = true
 if window and typeof(window.screenGui) == "Instance" then
 	window.screenGui.Destroying:Connect(function()
 		alive = false
+		state.autoEquipBest = false
 		if throwRefs and type(throwRefs.destroy) == "function" then pcall(throwRefs.destroy) end
 		if trainRefs and type(trainRefs.stopTraining) == "function" then pcall(trainRefs.stopTraining, "Hub destroyed") end
+		if petRefs and type(petRefs.stop) == "function" then pcall(petRefs.stop) end
 	end)
 end
 

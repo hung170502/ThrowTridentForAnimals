@@ -5,6 +5,10 @@ local ConfigMod = {}
 
 local STORAGE_FILE = "DivineHub_profiles_v1.json"
 
+-- Thay bằng asset icon nếu muốn; để rỗng thì tự ẩn ImageLabel để không rớt ô vuông
+local PROFILE_ICON_ID = "rbxassetid://106205298246017"
+local CHEVRON_ICON_ID = "rbxassetid://101007429951147"
+
 local STATE_KEYS = {
 	"paletteIndex",
 	"hueTone",
@@ -170,7 +174,7 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 	section.Parent = parentPage
 
 	local secLayout = Instance.new("UIListLayout")
-	secLayout.Padding = UDim.new(0, 8)
+	secLayout.Padding = UDim.new(0, 6)
 	secLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	secLayout.Parent = section
 
@@ -186,44 +190,45 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 		end
 	end
 
-	local function makeRowContainer(name: string, order: number, parentObj: Instance, height: number?): Frame
+	local function makeRow(name: string, order: number, parentObj: Instance, height: number?): Frame
 		local row = Instance.new("Frame")
 		row.Name = name
 		row.LayoutOrder = order
-		row.Size = UDim2.new(1, 0, 0, height or 42)
+		row.Size = UDim2.new(1, 0, 0, height or 44)
 		row.BackgroundTransparency = 1
 		row.Parent = parentObj
 
 		local div = Instance.new("Frame")
 		div.Size = UDim2.new(1, 0, 0, 1)
 		div.Position = UDim2.new(0, 0, 1, -1)
-		div.BackgroundColor3 = Color3.fromRGB(54, 60, 86)
-		div.BackgroundTransparency = 0.55
+		div.BackgroundColor3 = Color3.fromRGB(58, 56, 92)
+		div.BackgroundTransparency = 0.65
 		div.BorderSizePixel = 0
 		div.Parent = row
 		return row
 	end
 
-	local function makeLabel(parentObj: Instance, text: string): TextLabel
+	local function makeLabel(parentObj: Instance, text: string, bold: boolean?): TextLabel
 		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.new(0.55, 0, 1, -1)
+		lbl.Size = UDim2.new(0.54, 0, 1, -1)
 		lbl.BackgroundTransparency = 1
 		lbl.Text = text
-		lbl.TextColor3 = Color3.fromRGB(238, 241, 255)
-		lbl.Font = Enum.Font.GothamMedium
-		lbl.TextSize = 13
+		lbl.TextColor3 = Color3.fromRGB(238, 240, 255)
+		lbl.Font = bold and Enum.Font.GothamBold or Enum.Font.GothamMedium
+		lbl.TextSize = 13.5
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.TextTruncate = Enum.TextTruncate.AtEnd
 		lbl.Parent = parentObj
 		return lbl
 	end
 
-	-- 1. Tự động lưu
-	local autoSaveRow = makeRowContainer("AutoSaveRow", 1, section, 44)
-	makeLabel(autoSaveRow, "Tự động lưu")
+	-- 1. Tự động lưu (pill toggle tím/trắng giống ảnh mẫu)
+	local autoSaveRow = makeRow("AutoSaveRow", 1, section, 46)
+	makeLabel(autoSaveRow, "Tự động lưu", true)
 
 	local toggleBtn = Instance.new("TextButton")
-	toggleBtn.Size = UDim2.fromOffset(48, 26)
-	toggleBtn.Position = UDim2.new(1, -48, 0.5, -13)
+	toggleBtn.Size = UDim2.fromOffset(50, 26)
+	toggleBtn.Position = UDim2.new(1, -50, 0.5, -13)
 	toggleBtn.BorderSizePixel = 0
 	toggleBtn.Text = ""
 	toggleBtn.AutoButtonColor = false
@@ -239,9 +244,9 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 
 	local function paintAutoSave()
 		local on = state.autoSaveConfig == true
-		toggleBtn.BackgroundColor3 = on and Color3.fromRGB(115, 125, 245) or Color3.fromRGB(38, 42, 62)
-		knob.Position = on and UDim2.fromOffset(25, 3) or UDim2.fromOffset(3, 3)
-		knob.BackgroundColor3 = Color3.fromRGB(245, 247, 255)
+		toggleBtn.BackgroundColor3 = on and Color3.fromRGB(128, 114, 242) or Color3.fromRGB(42, 43, 66)
+		knob.Position = on and UDim2.fromOffset(27, 3) or UDim2.fromOffset(3, 3)
+		knob.BackgroundColor3 = Color3.fromRGB(246, 247, 255)
 	end
 	paintAutoSave()
 
@@ -257,7 +262,7 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 		end
 	end)
 
-	-- 2. HỒ SƠ (collapsible)
+	-- 2. HỒ SƠ (collapsible + đường kẻ ngang như ảnh mẫu)
 	local profileGroup = Instance.new("Frame")
 	profileGroup.Name = "ProfileGroup"
 	profileGroup.LayoutOrder = 2
@@ -272,29 +277,48 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 
 	local headerBtn = Instance.new("TextButton")
 	headerBtn.LayoutOrder = 1
-	headerBtn.Size = UDim2.new(1, 0, 0, 34)
+	headerBtn.Size = UDim2.new(1, 0, 0, 36)
 	headerBtn.BackgroundTransparency = 1
 	headerBtn.Text = ""
+	headerBtn.AutoButtonColor = false
 	headerBtn.Parent = profileGroup
 
+	local headerIcon = Instance.new("ImageLabel")
+	headerIcon.Size = UDim2.fromOffset(15, 15)
+	headerIcon.Position = UDim2.new(0, 2, 0.5, -7.5)
+	headerIcon.BackgroundTransparency = 1
+	headerIcon.Image = PROFILE_ICON_ID
+	headerIcon.ImageColor3 = Color3.fromRGB(165, 172, 212)
+	headerIcon.ScaleType = Enum.ScaleType.Fit
+	headerIcon.Parent = headerBtn
+
 	local headerTitle = Instance.new("TextLabel")
-	headerTitle.Size = UDim2.new(1, -24, 1, 0)
+	headerTitle.Size = UDim2.new(1, -50, 1, 0)
+	headerTitle.Position = UDim2.fromOffset(25, 0)
 	headerTitle.BackgroundTransparency = 1
-	headerTitle.Text = "❐  HỒ SƠ"
-	headerTitle.TextColor3 = Color3.fromRGB(165, 175, 215)
+	headerTitle.Text = "HỒ SƠ"
+	headerTitle.TextColor3 = Color3.fromRGB(178, 184, 222)
 	headerTitle.Font = Enum.Font.GothamBold
-	headerTitle.TextSize = 12
+	headerTitle.TextSize = 12.5
 	headerTitle.TextXAlignment = Enum.TextXAlignment.Left
 	headerTitle.Parent = headerBtn
 
-	local chevron = Instance.new("TextLabel")
-	chevron.Size = UDim2.fromOffset(20, 34)
-	chevron.Position = UDim2.new(1, -20, 0, 0)
+	local headerLine = Instance.new("Frame")
+	headerLine.Size = UDim2.new(1, -86, 0, 1)
+	headerLine.Position = UDim2.new(0, 76, 0.5, 0)
+	headerLine.BackgroundColor3 = Color3.fromRGB(64, 62, 104)
+	headerLine.BackgroundTransparency = 0.45
+	headerLine.BorderSizePixel = 0
+	headerLine.Parent = headerBtn
+
+	local chevron = Instance.new("ImageLabel")
+	chevron.Size = UDim2.fromOffset(14, 14)
+	chevron.Position = UDim2.new(1, -16, 0.5, -7)
 	chevron.BackgroundTransparency = 1
-	chevron.Text = "⌄"
-	chevron.TextColor3 = Color3.fromRGB(165, 175, 215)
-	chevron.Font = Enum.Font.GothamBold
-	chevron.TextSize = 14
+	chevron.Image = CHEVRON_ICON_ID
+	chevron.ImageColor3 = Color3.fromRGB(165, 172, 212)
+	chevron.Rotation = 90
+	chevron.ScaleType = Enum.ScaleType.Fit
 	chevron.Parent = headerBtn
 
 	local body = Instance.new("Frame")
@@ -312,73 +336,100 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 	headerBtn.MouseButton1Click:Connect(function()
 		expanded = not expanded
 		body.Visible = expanded
-		chevron.Text = expanded and "⌄" or "›"
+		chevron.Rotation = expanded and 90 or 0
 	end)
 
-	-- Tên cấu hình mới
-	local nameRow = makeRowContainer("NewProfileNameRow", 1, body, 42)
-	makeLabel(nameRow, "Tên cấu hình mới")
+	local function makeRightBox(parentObj: Instance, placeholder: string, width: number): TextBox
+		local box = Instance.new("TextBox")
+		box.Size = UDim2.fromOffset(width, 30)
+		box.Position = UDim2.new(1, -width, 0.5, -15)
+		box.BackgroundColor3 = Color3.fromRGB(32, 33, 54)
+		box.TextColor3 = Color3.fromRGB(238, 240, 255)
+		box.PlaceholderText = placeholder
+		box.PlaceholderColor3 = Color3.fromRGB(145, 150, 182)
+		box.Text = ""
+		box.Font = Enum.Font.GothamMedium
+		box.TextSize = 12.5
+		box.ClearTextOnFocus = false
+		box.Parent = parentObj
+		Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
+		local st = Instance.new("UIStroke", box)
+		st.Color = Color3.fromRGB(68, 70, 108)
+		st.Thickness = 1
+		st.Transparency = 0.45
+		return box
+	end
 
-	local nameBox = Instance.new("TextBox")
-	nameBox.Size = UDim2.new(0.42, 0, 0, 28)
-	nameBox.Position = UDim2.new(0.58, 0, 0.5, -14)
-	nameBox.BackgroundColor3 = Color3.fromRGB(28, 31, 46)
-	nameBox.TextColor3 = Color3.fromRGB(238, 241, 255)
-	nameBox.PlaceholderText = "Tự động nếu trống"
-	nameBox.PlaceholderColor3 = Color3.fromRGB(130, 140, 175)
-	nameBox.Text = ""
-	nameBox.Font = Enum.Font.Gotham
-	nameBox.TextSize = 12
-	nameBox.ClearTextOnFocus = false
-	nameBox.Parent = nameRow
-	Instance.new("UICorner", nameBox).CornerRadius = UDim.new(0, 6)
-	local nameStroke = Instance.new("UIStroke", nameBox)
-	nameStroke.Color = Color3.fromRGB(54, 60, 86)
-	nameStroke.Thickness = 1
-
-	local function makeActionPill(parentObj: Instance, text: string, danger: boolean?): TextButton
+	local function makePillButton(parentObj: Instance, text: string, width: number, danger: boolean?): TextButton
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.fromOffset(72, 26)
-		btn.Position = UDim2.new(1, -72, 0.5, -13)
-		btn.BackgroundColor3 = danger and Color3.fromRGB(88, 32, 48) or Color3.fromRGB(38, 42, 62)
-		btn.TextColor3 = danger and Color3.fromRGB(255, 130, 155) or Color3.fromRGB(210, 216, 245)
+		btn.Size = UDim2.fromOffset(width, 30)
+		btn.Position = UDim2.new(1, -width, 0.5, -15)
+		btn.BackgroundColor3 = danger and Color3.fromRGB(98, 42, 66) or Color3.fromRGB(40, 41, 66)
+		btn.TextColor3 = danger and Color3.fromRGB(255, 148, 174) or Color3.fromRGB(224, 228, 250)
 		btn.Font = Enum.Font.GothamMedium
-		btn.TextSize = 12
+		btn.TextSize = 12.5
 		btn.Text = text
+		btn.AutoButtonColor = false
 		btn.Parent = parentObj
 		Instance.new("UICorner", btn).CornerRadius = UDim.new(1, 0)
 		local st = Instance.new("UIStroke", btn)
-		st.Color = danger and Color3.fromRGB(190, 65, 95) or Color3.fromRGB(70, 78, 112)
+		st.Color = danger and Color3.fromRGB(185, 76, 118) or Color3.fromRGB(84, 86, 130)
 		st.Thickness = 1
+		st.Transparency = 0.35
 		return btn
 	end
 
-	local function makeDropdownPill(
+	local function makeDropdown(
 		parentObj: Instance,
+		width: number,
 		getItems: () -> { string },
 		getIdx: () -> number,
 		setIdx: (number) -> (),
 		onSelectName: ((string?) -> ())?
 	)
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(0.42, 0, 0, 28)
-		btn.Position = UDim2.new(0.58, 0, 0.5, -14)
-		btn.BackgroundColor3 = Color3.fromRGB(28, 31, 46)
-		btn.TextColor3 = Color3.fromRGB(210, 216, 245)
+		btn.Size = UDim2.fromOffset(width, 30)
+		btn.Position = UDim2.new(1, -width, 0.5, -15)
+		btn.BackgroundColor3 = Color3.fromRGB(32, 33, 54)
+		btn.TextColor3 = Color3.fromRGB(228, 232, 252)
 		btn.Font = Enum.Font.GothamMedium
-		btn.TextSize = 12
-		btn.Text = "Không có   ⌄"
+		btn.TextSize = 12.5
+		btn.Text = ""
+		btn.AutoButtonColor = false
 		btn.Parent = parentObj
-		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 		local st = Instance.new("UIStroke", btn)
-		st.Color = Color3.fromRGB(54, 60, 86)
+		st.Color = Color3.fromRGB(68, 70, 108)
 		st.Thickness = 1
+		st.Transparency = 0.45
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, -30, 1, 0)
+		lbl.Position = UDim2.fromOffset(12, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamMedium
+		lbl.TextSize = 12.5
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.TextColor3 = Color3.fromRGB(228, 232, 252)
+		lbl.TextTruncate = Enum.TextTruncate.AtEnd
+		lbl.Text = "Không có"
+		lbl.Parent = btn
+
+		local arrow = Instance.new("ImageLabel")
+		arrow.Size = UDim2.fromOffset(12, 12)
+		arrow.Position = UDim2.new(1, -20, 0.5, -6)
+		arrow.BackgroundTransparency = 1
+		arrow.Image = CHEVRON_ICON_ID
+		arrow.ImageColor3 = Color3.fromRGB(165, 172, 212)
+		arrow.Rotation = 90
+		arrow.ScaleType = Enum.ScaleType.Fit
+		arrow.Parent = btn
 
 		local function syncText()
 			local items = getItems()
 			local idx = getIdx()
 			if #items == 0 then
-				btn.Text = "Không có   ⌄"
+				lbl.Text = "Không có"
 			else
 				if idx <= 0 then
 					idx = 1
@@ -386,7 +437,7 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 					idx = math.clamp(idx, 1, #items)
 				end
 				setIdx(idx)
-				btn.Text = tostring(items[idx]) .. "   ⌄"
+				lbl.Text = tostring(items[idx])
 			end
 		end
 
@@ -408,6 +459,16 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 		return btn, syncText
 	end
 
+	-- Tên cấu hình mới
+	local nameRow = makeRow("NewProfileNameRow", 1, body, 46)
+	makeLabel(nameRow, "Tên cấu hình mới", true)
+	local nameBox = makeRightBox(nameRow, "Tự động nếu trống", 210)
+
+	-- Tạo cấu hình
+	local createRow = makeRow("CreateProfileRow", 2, body, 46)
+	makeLabel(createRow, "Tạo cấu hình", true)
+	local createBtn = makePillButton(createRow, "Tạo", 66, false)
+
 	local syncDeleteDropdown: () -> () = function() end
 	local syncRestoreDropdown: () -> () = function() end
 	local syncExportDropdown: () -> () = function() end
@@ -417,11 +478,6 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 		syncRestoreDropdown()
 		syncExportDropdown()
 	end
-
-	-- Tạo cấu hình
-	local createRow = makeRowContainer("CreateProfileRow", 2, body, 42)
-	makeLabel(createRow, "Tạo cấu hình")
-	local createBtn = makeActionPill(createRow, "Tạo", false)
 
 	createBtn.MouseButton1Click:Connect(function()
 		local rawName = string.gsub(nameBox.Text, "^%s*(.-)%s*$", "%1")
@@ -442,10 +498,11 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 	end)
 
 	-- Chọn để xóa
-	local pickDeleteRow = makeRowContainer("PickDeleteRow", 3, body, 42)
-	makeLabel(pickDeleteRow, "Chọn để xóa")
-	local _, sDel = makeDropdownPill(
+	local pickDeleteRow = makeRow("PickDeleteRow", 3, body, 46)
+	makeLabel(pickDeleteRow, "Chọn để xóa", true)
+	local _, sDel = makeDropdown(
 		pickDeleteRow,
+		210,
 		function()
 			local out = {}
 			for _, p in ipairs(store.profiles) do
@@ -463,9 +520,9 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 	syncDeleteDropdown = sDel
 
 	-- Xóa mục đã chọn
-	local deleteRow = makeRowContainer("DeleteProfileRow", 4, body, 42)
-	makeLabel(deleteRow, "Xóa mục đã chọn")
-	local deleteBtn = makeActionPill(deleteRow, "Xóa", true)
+	local deleteRow = makeRow("DeleteProfileRow", 4, body, 46)
+	makeLabel(deleteRow, "Xóa mục đã chọn", true)
+	local deleteBtn = makePillButton(deleteRow, "Xóa", 66, true)
 
 	deleteBtn.MouseButton1Click:Connect(function()
 		if #store.profiles == 0 then
@@ -493,10 +550,11 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 	end)
 
 	-- Khôi phục mục đã xóa
-	local restoreRow = makeRowContainer("RestoreProfileRow", 5, body, 42)
-	makeLabel(restoreRow, "Khôi phục mục đã xóa")
-	local restoreBtn, sRes = makeDropdownPill(
+	local restoreRow = makeRow("RestoreProfileRow", 5, body, 46)
+	makeLabel(restoreRow, "Khôi phục mục đã xóa", true)
+	local _, sRes = makeDropdown(
 		restoreRow,
+		210,
 		function()
 			local out = {}
 			for _, p in ipairs(store.trash) do
@@ -513,36 +571,12 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 	)
 	syncRestoreDropdown = sRes
 
-	restoreBtn.MouseButton1Click:Connect(function()
-		if #store.trash == 0 then
-			return
-		end
-		local idx = math.clamp(selectedRestoreIdx > 0 and selectedRestoreIdx or 1, 1, #store.trash)
-		local restored = table.remove(store.trash, idx)
-		if restored then
-			table.insert(store.profiles, restored)
-			selectedDeleteIdx = #store.profiles
-			selectedExportIdx = #store.profiles
-			store.activeProfileName = restored.name
-			if #store.trash > 0 then
-				selectedRestoreIdx = math.clamp(idx, 1, #store.trash)
-				store.lastTrashName = store.trash[selectedRestoreIdx].name
-			else
-				selectedRestoreIdx = 0
-				store.lastTrashName = nil
-			end
-			applySnapshot(state, restored.data)
-			saveStore(store)
-			syncAllDropdowns()
-			refreshVisuals()
-		end
-	end)
-
 	-- Xuất cấu hình
-	local exportRow = makeRowContainer("ExportProfileRow", 6, body, 42)
-	makeLabel(exportRow, "Xuất cấu hình")
-	local exportBtn, sExp = makeDropdownPill(
+	local exportRow = makeRow("ExportProfileRow", 6, body, 46)
+	makeLabel(exportRow, "Xuất cấu hình", true)
+	local exportBtn, sExp = makeDropdown(
 		exportRow,
+		210,
 		function()
 			local out = {}
 			for _, p in ipairs(store.profiles) do
@@ -570,30 +604,14 @@ function ConfigMod.build(parentPage, ctx, rows, orderBase: number)
 	end)
 
 	-- Nhập text
-	local importTextRow = makeRowContainer("ImportTextRow", 7, body, 42)
-	makeLabel(importTextRow, "Nhập text")
-
-	local importBox = Instance.new("TextBox")
-	importBox.Size = UDim2.new(0.42, 0, 0, 28)
-	importBox.Position = UDim2.new(0.58, 0, 0.5, -14)
-	importBox.BackgroundColor3 = Color3.fromRGB(28, 31, 46)
-	importBox.TextColor3 = Color3.fromRGB(238, 241, 255)
-	importBox.PlaceholderText = "Dán text cấu hình"
-	importBox.PlaceholderColor3 = Color3.fromRGB(130, 140, 175)
-	importBox.Text = ""
-	importBox.Font = Enum.Font.Gotham
-	importBox.TextSize = 12
-	importBox.ClearTextOnFocus = false
-	importBox.Parent = importTextRow
-	Instance.new("UICorner", importBox).CornerRadius = UDim.new(0, 6)
-	local impStroke = Instance.new("UIStroke", importBox)
-	impStroke.Color = Color3.fromRGB(54, 60, 86)
-	impStroke.Thickness = 1
+	local importTextRow = makeRow("ImportTextRow", 7, body, 46)
+	makeLabel(importTextRow, "Nhập text", true)
+	local importBox = makeRightBox(importTextRow, "Dán text cấu hình", 210)
 
 	-- Nhập cấu hình
-	local importBtnRow = makeRowContainer("ImportActionRow", 8, body, 42)
-	makeLabel(importBtnRow, "Nhập cấu hình")
-	local importBtn = makeActionPill(importBtnRow, "Nhập", false)
+	local importBtnRow = makeRow("ImportActionRow", 8, body, 46)
+	makeLabel(importBtnRow, "Nhập cấu hình", true)
+	local importBtn = makePillButton(importBtnRow, "Nhập", 72, false)
 
 	importBtn.MouseButton1Click:Connect(function()
 		local raw = string.gsub(importBox.Text, "^%s*(.-)%s*$", "%1")

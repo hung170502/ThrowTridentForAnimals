@@ -1,6 +1,8 @@
 -- DivineHub/init.luau
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
+local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
 local localPlayer = Players.LocalPlayer
@@ -15,7 +17,9 @@ for _, name in ipairs({ "DivineStyleHubUI", "DivineGameDimOverlay" }) do
 end
 
 local BASE_URL = "https://raw.githubusercontent.com/hung170502/ThrowTridentForAnimals/main/"
+local ENTRY_URL = BASE_URL .. "init.luau"
 local BASE_PATH = ""
+local CONFIG_FILE = "DivineHub_recovery.json"
 local moduleCache: { [string]: any } = {}
 
 local function stripBom(text: string): string
@@ -47,6 +51,30 @@ local function resolveLoadstring()
 		local ok, env = pcall(envFn)
 		if ok and type(env) == "table" and typeof(env.loadstring) == "function" then
 			return env.loadstring
+		end
+	end
+	return nil
+end
+
+local function resolveQueueOnTeleport(): ((string) -> ())?
+	local candidates = {
+		rawget(_G, "queue_on_teleport"),
+		rawget(_G, "queueonteleport"),
+	}
+	local envFn = rawget(_G, "getgenv")
+	if typeof(envFn) == "function" then
+		local ok, env = pcall(envFn)
+		if ok and type(env) == "table" then
+			table.insert(candidates, env.queue_on_teleport)
+			table.insert(candidates, env.queueonteleport)
+			if type(env.syn) == "table" then
+				table.insert(candidates, env.syn.queue_on_teleport)
+			end
+		end
+	end
+	for _, fn in ipairs(candidates) do
+		if typeof(fn) == "function" then
+			return fn :: (string) -> ()
 		end
 	end
 	return nil
@@ -275,6 +303,99 @@ local state = (type(StateMod) == "table" and type(StateMod.state) == "table") an
 state.autoUpgradePen = (type(state.autoUpgradePen) == "boolean") and state.autoUpgradePen or false
 state.autoUpgradePond = (type(state.autoUpgradePond) == "boolean") and state.autoUpgradePond or false
 state.autoUpgradeTrain = (type(state.autoUpgradeTrain) == "boolean") and state.autoUpgradeTrain or false
+
+-- Luôn bật mặc định theo yêu cầu
+local function loadRecoveryPrefs(): (boolean, boolean)
+	local rejoinOnKick = true
+	local autoLoadScript = true
+	if typeof(isfile) == "function" and typeof(readfile) == "function" then
+		local okExists, exists = pcall(isfile, CONFIG_FILE)
+		if okExists and exists then
+			local okRead, raw = pcall(readfile, CONFIG_FILE)
+			if okRead and type(raw) == "string" then
+				if string.find(raw, '"rejoin"%s*:%s*false') then rejoinOnKick = false end
+				if string.find(raw, '"autoload"%s*:%s*false') then autoLoadScript = false end
+			end
+		end
+	end
+	return rejoinOnKick, autoLoadScript
+end
+
+local function saveRecoveryPrefs(rejoinOnKick: boolean, autoLoadScript: boolean)
+	if typeof(writefile) == "function" then
+		pcall(writefile, CONFIG_FILE, string.format('{"rejoin":%s,"autoload":%s}', tostring(rejoinOnKick), tostring(autoLoadScript)))
+	end
+end
+
+local savedRejoin, savedAutoLoad = loadRecoveryPrefs()
+state.autoRejoinOnKick = (type(state.autoRejoinOnKick) == "boolean") and state.autoRejoinOnKick or savedRejoin
+state.autoLoadScript = (type(state.autoLoadScript) == "boolean") and state.autoLoadScript or savedAutoLoad
+if state.autoRejoinOnKick == nil then state.autoRejoinOnKick = true end
+if state.autoLoadScript == nil then state.autoLoadScript = true end
+
+local queuedThisSession = false
+local function queueHubAutoLoad()
+	if state.autoLoadScript ~= true or queuedThisSession then
+		return
+	end
+	local queueFn = resolveQueueOnTeleport()
+	if not queueFn then
+		return
+	end
+	local payload = string.format(
+		'pcall(function() loadstring(game:HttpGet("%s?t=" .. tostring(os.clock())))() end)',
+		ENTRY_URL
+	)
+	local ok = pcall(queueFn, payload)
+	if ok then
+		queuedThisSession = true
+	end
+end
+
+local rejoinInProgress = false
+local function rejoinCurrentServer(reason: string?)
+	if state.autoRejoinOnKick ~= true or rejoinInProgress then
+		return
+	end
+	rejoinInProgress = true
+	queueHubAutoLoad()
+
+	local placeId = game.PlaceId
+	local jobId = game.JobId
+	warn("[DivineHub] Rejoin triggered:", tostring(reason or "kick/disconnect"))
+
+	task.spawn(function()
+		task.wait(0.8)
+		if jobId ~= "" then
+			local okSame = pcall(function()
+				TeleportService:TeleportToPlaceInstance(placeId, jobId, localPlayer)
+			end)
+			if okSame then
+				task.wait(4)
+			end
+		end
+		pcall(function()
+			TeleportService:Teleport(placeId, localPlayer)
+		end)
+		task.wait(5)
+		rejoinInProgress = false
+	end)
+end
+
+queueHubAutoLoad()
+
+GuiService.ErrorMessageChanged:Connect(function(msg: string)
+	if state.autoRejoinOnKick == true and msg ~= "" then
+		rejoinCurrentServer(msg)
+	end
+end)
+
+TeleportService.TeleportInitFailed:Connect(function(_, result, errMsg)
+	if state.autoRejoinOnKick == true then
+		rejoinInProgress = false
+		rejoinCurrentServer(tostring(result) .. " " .. tostring(errMsg))
+	end
+end)
 
 local applyDimGame = function() end
 if type(ThemeMod) == "table" and type(ThemeMod.createDimOverlay) == "function" then
@@ -541,6 +662,15 @@ local ctx: { [string]: any } = {
 		overrideHubStatusText = (text and text ~= "") and text or nil
 		overrideHubStatusActive = overrideHubStatusText and (active == true) or nil
 		renderHubStatus()
+	end,
+	queueHubAutoLoad = queueHubAutoLoad,
+	rejoinCurrentServer = rejoinCurrentServer,
+	saveRecoveryPrefs = function()
+		saveRecoveryPrefs(state.autoRejoinOnKick == true, state.autoLoadScript == true)
+		if state.autoLoadScript == true then
+			queuedThisSession = false
+			queueHubAutoLoad()
+		end
 	end,
 }
 renderHubStatus()

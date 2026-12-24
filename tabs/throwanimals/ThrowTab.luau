@@ -2,6 +2,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local ThrowTab = {}
@@ -775,7 +776,7 @@ function ThrowTab.mount(deps: MountDeps)
 		local bgBtn = (pal and typeof(pal.BgControl) == "Color3") and pal.BgControl or Color3.fromRGB(38, 42, 62)
 		local bgCard = (pal and typeof(pal.BgCard) == "Color3") and pal.BgCard or Color3.fromRGB(28, 31, 46)
 		local lineCol = (pal and typeof(pal.Line) == "Color3") and pal.Line or Color3.fromRGB(54, 60, 86)
-		local accent = (pal and typeof(pal.Accent) == "Color3") and pal.Accent or Color3.fromRGB(115, 125, 245)
+		local accent = (pal and typeof(pal.Accent) == "Color3") and pal.Accent or Color3.fromRGB(145, 140, 255)
 		local textCol = (pal and typeof(pal.Text) == "Color3") and pal.Text or Color3.fromRGB(238, 241, 255)
 		local mutedCol = (pal and typeof(pal.Muted) == "Color3") and pal.Muted or Color3.fromRGB(152, 160, 192)
 
@@ -789,11 +790,11 @@ function ThrowTab.mount(deps: MountDeps)
 
 		local pad = Instance.new("UIPadding")
 		pad.PaddingTop = UDim.new(0, 6)
-		pad.PaddingBottom = UDim.new(0, 4)
+		pad.PaddingBottom = UDim.new(0, 6)
 		pad.Parent = holder
 
 		local list = Instance.new("UIListLayout")
-		list.Padding = UDim.new(0, 7)
+		list.Padding = UDim.new(0, 8)
 		list.SortOrder = Enum.SortOrder.LayoutOrder
 		list.Parent = holder
 
@@ -810,45 +811,93 @@ function ThrowTab.mount(deps: MountDeps)
 		lbl.Parent = holder
 		statusLbl = lbl
 
-		local function makeToggle(title: string, getter: () -> boolean, setter: (boolean) -> (), order: number, parentObj: Instance?)
-			local btn = Instance.new("TextButton")
-			btn.Size = UDim2.new(1, 0, 0, 30)
-			btn.BackgroundColor3 = bgBtn
-			btn.BorderSizePixel = 0
-			btn.Font = Enum.Font.GothamMedium
-			btn.TextSize = 12
-			btn.TextColor3 = textCol
-			btn.LayoutOrder = order
-			btn.Parent = parentObj or holder
+		-- Helper: Hàng công tắc gạt (Toggle switch) thay cho nút button
+		local function makeToggleRow(
+			title: string,
+			getter: () -> boolean,
+			setter: (boolean) -> (),
+			order: number,
+			parentObj: Instance?
+		)
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, 0, 0, 32)
+			row.BackgroundTransparency = 1
+			row.LayoutOrder = order
+			row.Parent = parentObj or holder
 
-			local c = Instance.new("UICorner")
-			c.CornerRadius = UDim.new(0, 6)
-			c.Parent = btn
+			local titleLbl = Instance.new("TextLabel")
+			titleLbl.Size = UDim2.new(1, -56, 1, 0)
+			titleLbl.BackgroundTransparency = 1
+			titleLbl.Text = title
+			titleLbl.TextColor3 = textCol
+			titleLbl.Font = Enum.Font.GothamMedium
+			titleLbl.TextSize = 13
+			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+			titleLbl.Parent = row
+
+			local switch = Instance.new("TextButton")
+			switch.Size = UDim2.fromOffset(44, 24)
+			switch.Position = UDim2.new(1, -44, 0.5, -12)
+			switch.BackgroundColor3 = bgBtn
+			switch.BorderSizePixel = 0
+			switch.Text = ""
+			switch.AutoButtonColor = false
+			switch.Parent = row
+
+			local swCorner = Instance.new("UICorner")
+			swCorner.CornerRadius = UDim.new(1, 0)
+			swCorner.Parent = switch
+
+			local swStroke = Instance.new("UIStroke")
+			swStroke.Color = lineCol
+			swStroke.Thickness = 1
+			swStroke.Parent = switch
+
+			local knob = Instance.new("Frame")
+			knob.Size = UDim2.fromOffset(18, 18)
+			knob.Position = UDim2.fromOffset(3, 3)
+			knob.BackgroundColor3 = Color3.fromRGB(235, 238, 255)
+			knob.BorderSizePixel = 0
+			knob.Parent = switch
+
+			local knobCorner = Instance.new("UICorner")
+			knobCorner.CornerRadius = UDim.new(1, 0)
+			knobCorner.Parent = knob
 
 			local function paint()
 				local on = getter()
-				btn.Text = string.format("%s: %s", title, on and "ON" or "OFF")
-				btn.BackgroundColor3 = on and accent or bgBtn
+				switch.BackgroundColor3 = on and accent or Color3.fromRGB(24, 26, 38)
+				swStroke.Color = on and accent or lineCol
+				knob.Position = on and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3)
+				knob.BackgroundColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(175, 180, 215)
 			end
 			paint()
 
-			btn.MouseButton1Click:Connect(function()
+			switch.MouseButton1Click:Connect(function()
 				setter(not getter())
 				paint()
 			end)
 			return paint
 		end
 
-		repaintThrowFn = makeToggle("Auto Throw", function() return state.autoThrowEnabled == true end, function(v)
+		-- Các dòng Toggle chính của Auto Throw
+		repaintThrowFn = makeToggleRow("Auto Throw", function() return state.autoThrowEnabled == true end, function(v)
 			if v then start() else stop() end
 		end, 2)
-		makeToggle("Auto Perfect (+20)", function() return state.autoPerfectCharge ~= false end, function(v)
+		makeToggleRow("Auto Perfect (+20)", function() return state.autoPerfectCharge ~= false end, function(v)
 			state.autoPerfectCharge = v
 		end, 3)
-		makeToggle("Auto Dig Green", function() return state.autoDigSpace ~= false end, function(v) state.autoDigSpace = v end, 4)
-		makeToggle("Auto Crack Reveal", function() return state.autoCrackReveal ~= false end, function(v) state.autoCrackReveal = v end, 5)
-		makeToggle("Auto TP Launch", function() return state.autoTeleportToLaunch ~= false end, function(v) state.autoTeleportToLaunch = v end, 6)
+		makeToggleRow("Auto Dig Green", function() return state.autoDigSpace ~= false end, function(v)
+			state.autoDigSpace = v
+		end, 4)
+		makeToggleRow("Auto Crack Reveal", function() return state.autoCrackReveal ~= false end, function(v)
+			state.autoCrackReveal = v
+		end, 5)
+		makeToggleRow("Auto TP Launch", function() return state.autoTeleportToLaunch ~= false end, function(v)
+			state.autoTeleportToLaunch = v
+		end, 6)
 
+		-- Hàng căn thời gian nhả lực
 		local calRow = Instance.new("Frame")
 		calRow.Size = UDim2.new(1, 0, 0, 30)
 		calRow.BackgroundTransparency = 1
@@ -883,6 +932,7 @@ function ThrowTab.mount(deps: MountDeps)
 		holdLbl = holdBtn
 		makeCalBtn("+0.05s", 0.76, 0.24, 0.05)
 
+		-- Hàng thao tác nhanh
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, 0, 0, 30)
 		row.BackgroundTransparency = 1
@@ -916,7 +966,7 @@ function ThrowTab.mount(deps: MountDeps)
 		end)
 
 		-- ==============================================================
-		-- KHỐI XOAY VÒNG ƯU TIÊN (THROW <-> TRAIN)
+		-- KHỐI XOAY VÒNG ƯU TIÊN (GIỐNG ẢNH MẪU)
 		-- ==============================================================
 		local rotCard = Instance.new("Frame")
 		rotCard.Name = "PriorityRotationCard"
@@ -928,7 +978,7 @@ function ThrowTab.mount(deps: MountDeps)
 		rotCard.Parent = holder
 
 		local rotCorner = Instance.new("UICorner")
-		rotCorner.CornerRadius = UDim.new(0, 8)
+		rotCorner.CornerRadius = UDim.new(0, 10)
 		rotCorner.Parent = rotCard
 
 		local rotStroke = Instance.new("UIStroke")
@@ -937,36 +987,67 @@ function ThrowTab.mount(deps: MountDeps)
 		rotStroke.Parent = rotCard
 
 		local rotPad = Instance.new("UIPadding")
-		rotPad.PaddingTop = UDim.new(0, 8)
-		rotPad.PaddingBottom = UDim.new(0, 8)
-		rotPad.PaddingLeft = UDim.new(0, 8)
-		rotPad.PaddingRight = UDim.new(0, 8)
+		rotPad.PaddingTop = UDim.new(0, 10)
+		rotPad.PaddingBottom = UDim.new(0, 10)
+		rotPad.PaddingLeft = UDim.new(0, 10)
+		rotPad.PaddingRight = UDim.new(0, 10)
 		rotPad.Parent = rotCard
 
 		local rotList = Instance.new("UIListLayout")
-		rotList.Padding = UDim.new(0, 7)
+		rotList.Padding = UDim.new(0, 8)
 		rotList.SortOrder = Enum.SortOrder.LayoutOrder
 		rotList.Parent = rotCard
 
+		local rotHeader = Instance.new("Frame")
+		rotHeader.Size = UDim2.new(1, 0, 0, 22)
+		rotHeader.BackgroundTransparency = 1
+		rotHeader.LayoutOrder = 1
+		rotHeader.Parent = rotCard
+
+		local rotIconBg = Instance.new("Frame")
+		rotIconBg.Size = UDim2.fromOffset(22, 22)
+		rotIconBg.BackgroundColor3 = bgBtn
+		rotIconBg.BorderSizePixel = 0
+		rotIconBg.Parent = rotHeader
+		local rotIconCorner = Instance.new("UICorner")
+		rotIconCorner.CornerRadius = UDim.new(0, 6)
+		rotIconCorner.Parent = rotIconBg
+
+		local rotIconTxt = Instance.new("TextLabel")
+		rotIconTxt.Size = UDim2.fromScale(1, 1)
+		rotIconTxt.BackgroundTransparency = 1
+		rotIconTxt.Text = "↻"
+		rotIconTxt.TextColor3 = accent
+		rotIconTxt.Font = Enum.Font.GothamBold
+		rotIconTxt.TextSize = 13
+		rotIconTxt.Parent = rotIconBg
+
 		local rotTitle = Instance.new("TextLabel")
-		rotTitle.Size = UDim2.new(1, 0, 0, 18)
+		rotTitle.Size = UDim2.new(1, -30, 1, 0)
+		rotTitle.Position = UDim2.fromOffset(30, 0)
 		rotTitle.BackgroundTransparency = 1
 		rotTitle.Text = "XOAY VÒNG ƯU TIÊN"
 		rotTitle.TextColor3 = textCol
 		rotTitle.Font = Enum.Font.GothamBold
 		rotTitle.TextSize = 12
 		rotTitle.TextXAlignment = Enum.TextXAlignment.Left
-		rotTitle.LayoutOrder = 1
-		rotTitle.Parent = rotCard
+		rotTitle.Parent = rotHeader
+
+		local topLine = Instance.new("Frame")
+		topLine.Size = UDim2.new(1, 0, 0, 1)
+		topLine.BackgroundColor3 = lineCol
+		topLine.BorderSizePixel = 0
+		topLine.LayoutOrder = 2
+		topLine.Parent = rotCard
 
 		-- 3 cột: HIỆN TẠI | ĐỔI SAU | TIẾP THEO
 		local statsRow = Instance.new("Frame")
-		statsRow.Size = UDim2.new(1, 0, 0, 38)
+		statsRow.Size = UDim2.new(1, 0, 0, 42)
 		statsRow.BackgroundTransparency = 1
-		statsRow.LayoutOrder = 2
+		statsRow.LayoutOrder = 3
 		statsRow.Parent = rotCard
 
-		local function makeStatCol(caption: string, xScale: number): TextLabel
+		local function makeStatCol(caption: string, glyph: string, xScale: number): TextLabel
 			local col = Instance.new("Frame")
 			col.Size = UDim2.new(0.32, 0, 1, 0)
 			col.Position = UDim2.new(xScale, 0, 0, 0)
@@ -980,9 +1061,28 @@ function ThrowTab.mount(deps: MountDeps)
 			bar.BorderSizePixel = 0
 			bar.Parent = col
 
+			local badge = Instance.new("Frame")
+			badge.Size = UDim2.fromOffset(22, 22)
+			badge.Position = UDim2.new(0, 8, 0.5, -11)
+			badge.BackgroundColor3 = bgBtn
+			badge.BorderSizePixel = 0
+			badge.Parent = col
+			local bCorner = Instance.new("UICorner")
+			bCorner.CornerRadius = UDim.new(1, 0)
+			bCorner.Parent = badge
+
+			local bTxt = Instance.new("TextLabel")
+			bTxt.Size = UDim2.fromScale(1, 1)
+			bTxt.BackgroundTransparency = 1
+			bTxt.Text = glyph
+			bTxt.TextColor3 = accent
+			bTxt.Font = Enum.Font.GothamBold
+			bTxt.TextSize = 11
+			bTxt.Parent = badge
+
 			local cap = Instance.new("TextLabel")
-			cap.Size = UDim2.new(1, -8, 0, 14)
-			cap.Position = UDim2.new(0, 8, 0, 2)
+			cap.Size = UDim2.new(1, -36, 0, 14)
+			cap.Position = UDim2.fromOffset(36, 4)
 			cap.BackgroundTransparency = 1
 			cap.Text = caption
 			cap.TextColor3 = mutedCol
@@ -992,8 +1092,8 @@ function ThrowTab.mount(deps: MountDeps)
 			cap.Parent = col
 
 			local val = Instance.new("TextLabel")
-			val.Size = UDim2.new(1, -8, 0, 18)
-			val.Position = UDim2.new(0, 8, 0, 16)
+			val.Size = UDim2.new(1, -36, 0, 18)
+			val.Position = UDim2.fromOffset(36, 18)
 			val.BackgroundTransparency = 1
 			val.Text = "--"
 			val.TextColor3 = textCol
@@ -1004,11 +1104,20 @@ function ThrowTab.mount(deps: MountDeps)
 			return val
 		end
 
-		curValLbl = makeStatCol("HIỆN TẠI", 0)
-		afterValLbl = makeStatCol("ĐỔI SAU", 0.34)
-		nextValLbl = makeStatCol("TIẾP THEO", 0.68)
+		curValLbl = makeStatCol("HIỆN TẠI", "↻", 0)
+		afterValLbl = makeStatCol("ĐỔI SAU", "◷", 0.34)
+		nextValLbl = makeStatCol("TIẾP THEO", "◷", 0.68)
 
-		makeToggle("Xoay vòng ưu tiên", function()
+		local function makeDivider(order: number)
+			local d = Instance.new("Frame")
+			d.Size = UDim2.new(1, 0, 0, 1)
+			d.BackgroundColor3 = lineCol
+			d.BorderSizePixel = 0
+			d.LayoutOrder = order
+			d.Parent = rotCard
+		end
+
+		makeToggleRow("Xoay vòng ưu tiên", function()
 			return state.priorityRotateEnabled == true
 		end, function(v)
 			if v then
@@ -1016,11 +1125,12 @@ function ThrowTab.mount(deps: MountDeps)
 			else
 				stopRotation()
 			end
-		end, 3, rotCard)
+		end, 4, rotCard)
+		makeDivider(5)
 
-		local function makeCycleRow(labelText: string, options: { string }, getVal: () -> string, setVal: (string) -> (), order: number)
+		local function makePillCycleRow(labelText: string, options: { string }, getVal: () -> string, setVal: (string) -> (), order: number)
 			local r = Instance.new("Frame")
-			r.Size = UDim2.new(1, 0, 0, 28)
+			r.Size = UDim2.new(1, 0, 0, 30)
 			r.BackgroundTransparency = 1
 			r.LayoutOrder = order
 			r.Parent = rotCard
@@ -1031,23 +1141,27 @@ function ThrowTab.mount(deps: MountDeps)
 			t.Text = labelText
 			t.TextColor3 = textCol
 			t.Font = Enum.Font.GothamMedium
-			t.TextSize = 12
+			t.TextSize = 13
 			t.TextXAlignment = Enum.TextXAlignment.Left
 			t.Parent = r
 
 			local btn = Instance.new("TextButton")
-			btn.Size = UDim2.new(0.52, 0, 1, 0)
-			btn.Position = UDim2.new(0.48, 0, 0, 0)
+			btn.Size = UDim2.new(0.50, 0, 0, 26)
+			btn.Position = UDim2.new(0.50, 0, 0.5, -13)
 			btn.BackgroundColor3 = bgBtn
 			btn.BorderSizePixel = 0
 			btn.TextColor3 = textCol
 			btn.Font = Enum.Font.GothamMedium
-			btn.TextSize = 11
-			btn.Text = getVal() .. "  ▾"
+			btn.TextSize = 12
+			btn.Text = getVal() .. "   ▾"
 			btn.Parent = r
 			local c = Instance.new("UICorner")
-			c.CornerRadius = UDim.new(0, 6)
+			c.CornerRadius = UDim.new(1, 0)
 			c.Parent = btn
+			local st = Instance.new("UIStroke")
+			st.Color = lineCol
+			st.Thickness = 1
+			st.Parent = btn
 
 			btn.MouseButton1Click:Connect(function()
 				local cur = getVal()
@@ -1060,35 +1174,44 @@ function ThrowTab.mount(deps: MountDeps)
 				end
 				local nxt = options[(idx % #options) + 1]
 				setVal(nxt)
-				btn.Text = nxt .. "  ▾"
+				btn.Text = nxt .. "   ▾"
 			end)
 		end
 
-		makeCycleRow(
+		makePillCycleRow(
 			"Xoay vòng giữa",
 			{ "Throw + Train", "Chỉ Throw", "Chỉ Train" },
 			function() return state.priorityRotateMode end,
 			function(v) state.priorityRotateMode = v end,
-			4
+			6
 		)
+		makeDivider(7)
 
-		makeCycleRow(
+		makePillCycleRow(
 			"Chuyển",
 			{ "Hẹn giờ", "Mỗi ngày" },
 			function() return state.prioritySwitchMode end,
 			function(v) state.prioritySwitchMode = v end,
-			5
+			8
 		)
+		makeDivider(9)
 
-		local function makeMinuteRow(labelText: string, getMin: () -> number, setMin: (number) -> (), order: number)
+		-- Thanh kéo Slider kiểu hình thoi + pill "5 min"
+		local function makeMinuteSliderRow(
+			labelText: string,
+			getMin: () -> number,
+			setMin: (number) -> (),
+			order: number
+		)
+			local minVal, maxVal = 1, 60
 			local r = Instance.new("Frame")
-			r.Size = UDim2.new(1, 0, 0, 28)
+			r.Size = UDim2.new(1, 0, 0, 30)
 			r.BackgroundTransparency = 1
 			r.LayoutOrder = order
 			r.Parent = rotCard
 
 			local t = Instance.new("TextLabel")
-			t.Size = UDim2.new(0.50, 0, 1, 0)
+			t.Size = UDim2.new(0.40, 0, 1, 0)
 			t.BackgroundTransparency = 1
 			t.Text = labelText
 			t.TextColor3 = textCol
@@ -1097,50 +1220,107 @@ function ThrowTab.mount(deps: MountDeps)
 			t.TextXAlignment = Enum.TextXAlignment.Left
 			t.Parent = r
 
-			local function makeMiniBtn(txt: string, xScale: number, wScale: number, delta: number?)
-				local b = Instance.new("TextButton")
-				b.Size = UDim2.new(wScale, 0, 1, 0)
-				b.Position = UDim2.new(xScale, 0, 0, 0)
-				b.BackgroundColor3 = bgBtn
-				b.BorderSizePixel = 0
-				b.Text = txt
-				b.TextColor3 = textCol
-				b.Font = Enum.Font.GothamMedium
-				b.TextSize = 11
-				b.Parent = r
-				local c = Instance.new("UICorner")
-				c.CornerRadius = UDim.new(0, 6)
-				c.Parent = b
-				return b
+			local track = Instance.new("TextButton")
+			track.Size = UDim2.new(0.40, 0, 0, 4)
+			track.Position = UDim2.new(0.41, 0, 0.5, -2)
+			track.BackgroundColor3 = bgBtn
+			track.BorderSizePixel = 0
+			track.Text = ""
+			track.AutoButtonColor = false
+			track.Parent = r
+			local trCorner = Instance.new("UICorner")
+			trCorner.CornerRadius = UDim.new(1, 0)
+			trCorner.Parent = track
+
+			local fill = Instance.new("Frame")
+			fill.Size = UDim2.new(0, 0, 1, 0)
+			fill.BackgroundColor3 = accent
+			fill.BorderSizePixel = 0
+			fill.Parent = track
+			local fCorner = Instance.new("UICorner")
+			fCorner.CornerRadius = UDim.new(1, 0)
+			fCorner.Parent = fill
+
+			local thumbOuter = Instance.new("Frame")
+			thumbOuter.Size = UDim2.fromOffset(14, 14)
+			thumbOuter.AnchorPoint = Vector2.new(0.5, 0.5)
+			thumbOuter.Position = UDim2.new(0, 0, 0.5, 0)
+			thumbOuter.Rotation = 45
+			thumbOuter.BackgroundColor3 = Color3.fromRGB(240, 242, 255)
+			thumbOuter.BorderSizePixel = 0
+			thumbOuter.Parent = track
+			local thStroke = Instance.new("UIStroke")
+			thStroke.Color = accent
+			thStroke.Thickness = 2
+			thStroke.Parent = thumbOuter
+
+			local badge = Instance.new("TextLabel")
+			badge.Size = UDim2.new(0.16, 0, 0, 24)
+			badge.Position = UDim2.new(0.84, 0, 0.5, -12)
+			badge.BackgroundColor3 = bgBtn
+			badge.BorderSizePixel = 0
+			badge.Text = string.format("%d min", getMin())
+			badge.TextColor3 = textCol
+			badge.Font = Enum.Font.GothamMedium
+			badge.TextSize = 11
+			badge.Parent = r
+			local bCorner = Instance.new("UICorner")
+			bCorner.CornerRadius = UDim.new(1, 0)
+			bCorner.Parent = badge
+			local bStroke = Instance.new("UIStroke")
+			bStroke.Color = lineCol
+			bStroke.Thickness = 1
+			bStroke.Parent = badge
+
+			local function render(val: number)
+				local clamped = math.clamp(math.floor(val + 0.5), minVal, maxVal)
+				local alpha = (clamped - minVal) / (maxVal - minVal)
+				fill.Size = UDim2.new(alpha, 0, 1, 0)
+				thumbOuter.Position = UDim2.new(alpha, 0, 0.5, 0)
+				badge.Text = string.format("%d min", clamped)
+			end
+			render(getMin())
+
+			local dragging = false
+			local function applyFromX(absX: number)
+				local width = math.max(1, track.AbsoluteSize.X)
+				local alpha = math.clamp((absX - track.AbsolutePosition.X) / width, 0, 1)
+				local newVal = math.floor(minVal + (maxVal - minVal) * alpha + 0.5)
+				setMin(newVal)
+				render(newVal)
 			end
 
-			local minusBtn = makeMiniBtn("-", 0.52, 0.12, -1)
-			local valBtn = makeMiniBtn(string.format("%d min", getMin()), 0.66, 0.20, nil)
-			local plusBtn = makeMiniBtn("+", 0.88, 0.12, 1)
-
-			minusBtn.MouseButton1Click:Connect(function()
-				local nv = math.max(1, getMin() - 1)
-				setMin(nv)
-				valBtn.Text = string.format("%d min", nv)
-			end)
-			plusBtn.MouseButton1Click:Connect(function()
-				local nv = math.min(60, getMin() + 1)
-				setMin(nv)
-				valBtn.Text = string.format("%d min", nv)
-			end)
+			table.insert(connections, track.InputBegan:Connect(function(input: InputObject)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+					dragging = true
+					applyFromX(input.Position.X)
+				end
+			end))
+			table.insert(connections, UserInputService.InputChanged:Connect(function(input: InputObject)
+				if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+					applyFromX(input.Position.X)
+				end
+			end))
+			table.insert(connections, UserInputService.InputEnded:Connect(function(input: InputObject)
+				if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+					dragging = false
+				end
+			end))
 		end
 
-		makeMinuteRow(
+		makeMinuteSliderRow(
 			"Số phút Throw",
 			function() return tonumber(state.priorityThrowMinutes) or 5 end,
 			function(v) state.priorityThrowMinutes = v end,
-			6
+			10
 		)
-		makeMinuteRow(
+		makeDivider(11)
+
+		makeMinuteSliderRow(
 			"Số phút Train",
 			function() return tonumber(state.priorityTrainMinutes) or 5 end,
 			function(v) state.priorityTrainMinutes = v end,
-			7
+			12
 		)
 
 		table.insert(connections, localPlayer:GetAttributeChangedSignal("ThrowPhase"):Connect(function()

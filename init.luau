@@ -644,6 +644,28 @@ if UITab then
 	if okUi then uiRefs = resUi else warn("[DivineHub] UITab mount failed:", tostring(resUi)) end
 end
 
+-- Nối Xoay vòng ưu tiên với TrainTab
+ctx.setAutoTrain = function(enabled: boolean)
+	local want = enabled == true
+	state.autoTrainEnabled = want
+	if trainRefs then
+		if want then
+			if type(trainRefs.startTraining) == "function" then
+				pcall(trainRefs.startTraining)
+			elseif type(trainRefs.start) == "function" then
+				pcall(trainRefs.start)
+			end
+		else
+			if type(trainRefs.stopTraining) == "function" then
+				pcall(trainRefs.stopTraining, "Xoay vòng -> dừng Train")
+			elseif type(trainRefs.stop) == "function" then
+				pcall(trainRefs.stop)
+			end
+		end
+	end
+	renderHubStatus()
+end
+
 applyAllStyles()
 
 local function scrollToSystemSection(targetKey: string)
@@ -750,6 +772,7 @@ if window and typeof(window.screenGui) == "Instance" then
 	window.screenGui.Destroying:Connect(function()
 		alive = false
 		if throwRefs and type(throwRefs.destroy) == "function" then pcall(throwRefs.destroy) end
+		if trainRefs and type(trainRefs.stopTraining) == "function" then pcall(trainRefs.stopTraining, "Hub destroyed") end
 	end)
 end
 

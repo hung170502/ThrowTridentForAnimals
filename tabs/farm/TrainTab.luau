@@ -363,6 +363,7 @@ function TrainTab.build(parentPage: Instance, ctx: any)
 	return {
 		infoCells = { lblStation, lblUpgrade, lblLv, lblStr },
 		teleportToTrain = teleportToTrain,
+		startTraining = startTraining,
 		stopTraining = stopTraining,
 	}
 end

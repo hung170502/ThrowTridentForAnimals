@@ -87,6 +87,13 @@ local function resolveHostContainer(raw: any): GuiObject?
 	return nil
 end
 
+local function formatMMSS(sec: number): string
+	local s = math.max(0, math.floor(sec))
+	local m = math.floor(s / 60)
+	local r = s % 60
+	return string.format("%02d:%02d", m, r)
+end
+
 local function createTeleportController(minDistToTp: number, cooldownSec: number, yOffset: number)
 	local lastTpAt = 0
 
@@ -363,15 +370,18 @@ function ThrowTab.mount(deps: MountDeps)
 	local state = safeDeps.state or {}
 	local ctx = safeDeps.ctx
 
-	if state.autoCrackReveal == nil then
-		state.autoCrackReveal = true
-	end
-	if state.autoDigSpace == nil then
-		state.autoDigSpace = true
-	end
-	if state.autoTeleportToLaunch == nil then
-		state.autoTeleportToLaunch = true
-	end
+	if state.autoCrackReveal == nil then state.autoCrackReveal = true end
+	if state.autoDigSpace == nil then state.autoDigSpace = true end
+	if state.autoTeleportToLaunch == nil then state.autoTeleportToLaunch = true end
+	if state.autoPerfectCharge == nil then state.autoPerfectCharge = true end
+	if type(state.perfectChargeSec) ~= "number" then state.perfectChargeSec = 0.9 end
+
+	-- State xoay vòng ưu tiên giữa Throw & Train
+	if state.priorityRotateEnabled == nil then state.priorityRotateEnabled = false end
+	if type(state.priorityRotateMode) ~= "string" then state.priorityRotateMode = "Throw + Train" end
+	if type(state.prioritySwitchMode) ~= "string" then state.prioritySwitchMode = "Hẹn giờ" end
+	if type(state.priorityThrowMinutes) ~= "number" then state.priorityThrowMinutes = 5 end
+	if type(state.priorityTrainMinutes) ~= "number" then state.priorityTrainMinutes = 5 end
 
 	local localPlayer = Players.LocalPlayer
 	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
@@ -385,14 +395,38 @@ function ThrowTab.mount(deps: MountDeps)
 	local reveal = createRevealController(state)
 
 	local sessionId = 0
+	local rotateSessionId = 0
 	local lastClickAt = 0
 	local lastReleaseAt = 0
 	local chargingStartedAt = 0
 	local lastChargingPhase = ""
+	local chargeReleasedInCycle = false
 	local lastEventNote = "Ready"
 	local connections: { RBXScriptConnection } = {}
 	local statusLbl: TextLabel? = nil
+	local holdLbl: TextLabel? = nil
 	local repaintThrowFn: (() -> ())? = nil
+
+	-- UI refs cho Xoay vòng ưu tiên
+	local curValLbl: TextLabel? = nil
+	local afterValLbl: TextLabel? = nil
+	local nextValLbl: TextLabel? = nil
+	local activeRotateTarget: string = "--"
+	local nextRotateTarget: string = "--"
+	local rotateEndsAt: number = 0
+
+	local function getHoldSec(): number
+		local val = tonumber(state.perfectChargeSec) or 0.9
+		val = math.clamp(math.floor(val * 100 + 0.5) / 100, 0.15, 5.0)
+		state.perfectChargeSec = val
+		return val
+	end
+
+	local function refreshHoldLabel()
+		if holdLbl then
+			holdLbl.Text = string.format("Hold: %.2fs", getHoldSec())
+		end
+	end
 
 	local function setStatus(text: string)
 		lastEventNote = text
@@ -524,11 +558,16 @@ function ThrowTab.mount(deps: MountDeps)
 	bindRemote(finishThrowRemote, "FinishThrowSequence")
 	bindRemote(submitDigRemote, "DigSubmitted")
 
+	local function resetChargeCycle()
+		chargingStartedAt = 0
+		lastChargingPhase = ""
+		chargeReleasedInCycle = false
+	end
+
 	local function stop()
 		sessionId += 1
 		state.autoThrowEnabled = false
-		chargingStartedAt = 0
-		lastChargingPhase = ""
+		resetChargeCycle()
 		dig.stop()
 		setStatus("Throw stopped")
 		if repaintThrowFn then
@@ -540,8 +579,7 @@ function ThrowTab.mount(deps: MountDeps)
 		sessionId += 1
 		local mySession = sessionId
 		state.autoThrowEnabled = true
-		chargingStartedAt = 0
-		lastChargingPhase = ""
+		resetChargeCycle()
 
 		dig.start()
 		log("AutoThrow started")
@@ -554,34 +592,35 @@ function ThrowTab.mount(deps: MountDeps)
 				local snap = getSnapshot()
 
 				if snap.phase == "Revealing" or snap.serverState == "REVEALING" then
-					chargingStartedAt = 0
-					lastChargingPhase = ""
+					resetChargeCycle()
 					local _, note = reveal.tryHandle()
 					setStatus("THROW: " .. note)
 					task.wait(0.18)
 				elseif snap.waitLeft > 0.1 then
-					chargingStartedAt = 0
-					lastChargingPhase = ""
+					resetChargeCycle()
 					setStatus(string.format("THROW: Wait %.1fs", snap.waitLeft))
 					task.wait(math.min(0.5, snap.waitLeft))
 				elseif snap.phase == "Charging" or snap.serverState == "ON_TEE" then
 					if lastChargingPhase ~= "Charging" then
 						lastChargingPhase = "Charging"
 						chargingStartedAt = os.clock()
+						chargeReleasedInCycle = false
 					end
-					if os.clock() - chargingStartedAt >= 0.9 then
-						releaseChargeThrow()
+					local targetHold = (state.autoPerfectCharge ~= false) and getHoldSec() or 0.9
+					local elapsed = os.clock() - chargingStartedAt
+					if not chargeReleasedInCycle and elapsed >= targetHold then
+						if releaseChargeThrow() then
+							chargeReleasedInCycle = true
+						end
 					end
-					setStatus("THROW: Charging")
-					task.wait(0.25)
+					setStatus(string.format("THROW: Charging %.2f/%.2fs", math.min(elapsed, targetHold), targetHold))
+					task.wait(0.05)
 				elseif snap.phase == "Digging" or snap.serverState == "DIGGING" then
-					chargingStartedAt = 0
-					lastChargingPhase = ""
+					resetChargeCycle()
 					setStatus("THROW: " .. dig.getLastNote())
 					task.wait(0.05)
 				elseif snap.isIdle then
-					chargingStartedAt = 0
-					lastChargingPhase = ""
+					resetChargeCycle()
 					if state.autoTeleportToLaunch and not tp.isAtLaunch(10) then
 						local okTp, noteTp = tp.teleportToLaunch(false)
 						setStatus("THROW: " .. noteTp)
@@ -593,6 +632,107 @@ function ThrowTab.mount(deps: MountDeps)
 				else
 					task.wait(0.35)
 				end
+			end
+		end)
+	end
+
+	-- Logic Xoay vòng ưu tiên (Throw <-> Train)
+	local function setTrainEnabled(on: boolean)
+		state.autoTrainEnabled = on
+		if ctx and type(ctx.setAutoTrain) == "function" then
+			pcall(ctx.setAutoTrain, on)
+		end
+	end
+
+	local function getRotationQueue(): { string }
+		local mode = state.priorityRotateMode
+		if mode == "Chỉ Throw" then
+			return { "Throw" }
+		elseif mode == "Chỉ Train" then
+			return { "Train" }
+		end
+		return { "Throw", "Train" }
+	end
+
+	local function getDurationSec(target: string): number
+		if state.prioritySwitchMode == "Mỗi ngày" then
+			return 60 * 60
+		end
+		local mins = (target == "Train")
+			and (tonumber(state.priorityTrainMinutes) or 5)
+			or (tonumber(state.priorityThrowMinutes) or 5)
+		return math.max(1, math.floor(mins + 0.5)) * 60
+	end
+
+	local function applyRotateTarget(target: string)
+		if target == "Throw" then
+			setTrainEnabled(false)
+			if state.autoThrowEnabled ~= true then
+				start()
+			end
+		elseif target == "Train" then
+			if state.autoThrowEnabled == true then
+				stop()
+			end
+			setTrainEnabled(true)
+		end
+		if repaintThrowFn then
+			repaintThrowFn()
+		end
+	end
+
+	local function updateRotateHeader()
+		if curValLbl then
+			curValLbl.Text = activeRotateTarget
+		end
+		if nextValLbl then
+			nextValLbl.Text = nextRotateTarget
+		end
+		if afterValLbl then
+			if state.priorityRotateEnabled and rotateEndsAt > 0 then
+				afterValLbl.Text = formatMMSS(rotateEndsAt - os.clock())
+			else
+				afterValLbl.Text = "--"
+			end
+		end
+	end
+
+	local function stopRotation()
+		rotateSessionId += 1
+		state.priorityRotateEnabled = false
+		activeRotateTarget = "--"
+		nextRotateTarget = "--"
+		rotateEndsAt = 0
+		updateRotateHeader()
+	end
+
+	local function startRotation()
+		rotateSessionId += 1
+		local myRot = rotateSessionId
+		state.priorityRotateEnabled = true
+
+		task.spawn(function()
+			local idx = 1
+			while state.priorityRotateEnabled and myRot == rotateSessionId do
+				local q = getRotationQueue()
+				if idx > #q then
+					idx = 1
+				end
+				local cur = q[idx]
+				local nxt = (#q > 1) and q[(idx % #q) + 1] or cur
+				local dur = getDurationSec(cur)
+
+				activeRotateTarget = cur
+				nextRotateTarget = nxt
+				rotateEndsAt = os.clock() + dur
+				applyRotateTarget(cur)
+				updateRotateHeader()
+
+				while state.priorityRotateEnabled and myRot == rotateSessionId and os.clock() < rotateEndsAt do
+					updateRotateHeader()
+					task.wait(0.5)
+				end
+				idx += 1
 			end
 		end)
 	end
@@ -609,6 +749,7 @@ function ThrowTab.mount(deps: MountDeps)
 				lastEventNote
 			)
 		end
+		updateRotateHeader()
 		return {
 			hits = hits,
 			lastDeg = lastDeg,
@@ -632,6 +773,8 @@ function ThrowTab.mount(deps: MountDeps)
 			and ctx.theme.getActivePalette(state)
 			or nil
 		local bgBtn = (pal and typeof(pal.BgControl) == "Color3") and pal.BgControl or Color3.fromRGB(38, 42, 62)
+		local bgCard = (pal and typeof(pal.BgCard) == "Color3") and pal.BgCard or Color3.fromRGB(28, 31, 46)
+		local lineCol = (pal and typeof(pal.Line) == "Color3") and pal.Line or Color3.fromRGB(54, 60, 86)
 		local accent = (pal and typeof(pal.Accent) == "Color3") and pal.Accent or Color3.fromRGB(115, 125, 245)
 		local textCol = (pal and typeof(pal.Text) == "Color3") and pal.Text or Color3.fromRGB(238, 241, 255)
 		local mutedCol = (pal and typeof(pal.Muted) == "Color3") and pal.Muted or Color3.fromRGB(152, 160, 192)
@@ -667,7 +810,7 @@ function ThrowTab.mount(deps: MountDeps)
 		lbl.Parent = holder
 		statusLbl = lbl
 
-		local function makeToggle(title: string, getter: () -> boolean, setter: (boolean) -> (), order: number)
+		local function makeToggle(title: string, getter: () -> boolean, setter: (boolean) -> (), order: number, parentObj: Instance?)
 			local btn = Instance.new("TextButton")
 			btn.Size = UDim2.new(1, 0, 0, 30)
 			btn.BackgroundColor3 = bgBtn
@@ -676,7 +819,7 @@ function ThrowTab.mount(deps: MountDeps)
 			btn.TextSize = 12
 			btn.TextColor3 = textCol
 			btn.LayoutOrder = order
-			btn.Parent = holder
+			btn.Parent = parentObj or holder
 
 			local c = Instance.new("UICorner")
 			c.CornerRadius = UDim.new(0, 6)
@@ -699,14 +842,51 @@ function ThrowTab.mount(deps: MountDeps)
 		repaintThrowFn = makeToggle("Auto Throw", function() return state.autoThrowEnabled == true end, function(v)
 			if v then start() else stop() end
 		end, 2)
-		makeToggle("Auto Dig Green", function() return state.autoDigSpace ~= false end, function(v) state.autoDigSpace = v end, 3)
-		makeToggle("Auto Crack Reveal", function() return state.autoCrackReveal ~= false end, function(v) state.autoCrackReveal = v end, 4)
-		makeToggle("Auto TP Launch", function() return state.autoTeleportToLaunch ~= false end, function(v) state.autoTeleportToLaunch = v end, 5)
+		makeToggle("Auto Perfect (+20)", function() return state.autoPerfectCharge ~= false end, function(v)
+			state.autoPerfectCharge = v
+		end, 3)
+		makeToggle("Auto Dig Green", function() return state.autoDigSpace ~= false end, function(v) state.autoDigSpace = v end, 4)
+		makeToggle("Auto Crack Reveal", function() return state.autoCrackReveal ~= false end, function(v) state.autoCrackReveal = v end, 5)
+		makeToggle("Auto TP Launch", function() return state.autoTeleportToLaunch ~= false end, function(v) state.autoTeleportToLaunch = v end, 6)
+
+		local calRow = Instance.new("Frame")
+		calRow.Size = UDim2.new(1, 0, 0, 30)
+		calRow.BackgroundTransparency = 1
+		calRow.LayoutOrder = 7
+		calRow.Parent = holder
+
+		local function makeCalBtn(text: string, xScale: number, widthScale: number, delta: number?)
+			local b = Instance.new("TextButton")
+			b.Size = UDim2.new(widthScale, 0, 1, 0)
+			b.Position = UDim2.new(xScale, 0, 0, 0)
+			b.BackgroundColor3 = bgBtn
+			b.BorderSizePixel = 0
+			b.Text = text
+			b.TextColor3 = textCol
+			b.Font = Enum.Font.GothamMedium
+			b.TextSize = 12
+			b.Parent = calRow
+			local c = Instance.new("UICorner")
+			c.CornerRadius = UDim.new(0, 6)
+			c.Parent = b
+			if delta then
+				b.MouseButton1Click:Connect(function()
+					state.perfectChargeSec = getHoldSec() + delta
+					refreshHoldLabel()
+				end)
+			end
+			return b
+		end
+
+		makeCalBtn("-0.05s", 0, 0.24, -0.05)
+		local holdBtn = makeCalBtn(string.format("Hold: %.2fs", getHoldSec()), 0.26, 0.48, nil)
+		holdLbl = holdBtn
+		makeCalBtn("+0.05s", 0.76, 0.24, 0.05)
 
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, 0, 0, 30)
 		row.BackgroundTransparency = 1
-		row.LayoutOrder = 6
+		row.LayoutOrder = 8
 		row.Parent = holder
 
 		local function makeAction(text: string, xScale: number, cb: () -> ())
@@ -735,6 +915,234 @@ function ThrowTab.mount(deps: MountDeps)
 			end
 		end)
 
+		-- ==============================================================
+		-- KHỐI XOAY VÒNG ƯU TIÊN (THROW <-> TRAIN)
+		-- ==============================================================
+		local rotCard = Instance.new("Frame")
+		rotCard.Name = "PriorityRotationCard"
+		rotCard.Size = UDim2.new(1, 0, 0, 0)
+		rotCard.AutomaticSize = Enum.AutomaticSize.Y
+		rotCard.BackgroundColor3 = bgCard
+		rotCard.BorderSizePixel = 0
+		rotCard.LayoutOrder = 9
+		rotCard.Parent = holder
+
+		local rotCorner = Instance.new("UICorner")
+		rotCorner.CornerRadius = UDim.new(0, 8)
+		rotCorner.Parent = rotCard
+
+		local rotStroke = Instance.new("UIStroke")
+		rotStroke.Color = lineCol
+		rotStroke.Thickness = 1
+		rotStroke.Parent = rotCard
+
+		local rotPad = Instance.new("UIPadding")
+		rotPad.PaddingTop = UDim.new(0, 8)
+		rotPad.PaddingBottom = UDim.new(0, 8)
+		rotPad.PaddingLeft = UDim.new(0, 8)
+		rotPad.PaddingRight = UDim.new(0, 8)
+		rotPad.Parent = rotCard
+
+		local rotList = Instance.new("UIListLayout")
+		rotList.Padding = UDim.new(0, 7)
+		rotList.SortOrder = Enum.SortOrder.LayoutOrder
+		rotList.Parent = rotCard
+
+		local rotTitle = Instance.new("TextLabel")
+		rotTitle.Size = UDim2.new(1, 0, 0, 18)
+		rotTitle.BackgroundTransparency = 1
+		rotTitle.Text = "XOAY VÒNG ƯU TIÊN"
+		rotTitle.TextColor3 = textCol
+		rotTitle.Font = Enum.Font.GothamBold
+		rotTitle.TextSize = 12
+		rotTitle.TextXAlignment = Enum.TextXAlignment.Left
+		rotTitle.LayoutOrder = 1
+		rotTitle.Parent = rotCard
+
+		-- 3 cột: HIỆN TẠI | ĐỔI SAU | TIẾP THEO
+		local statsRow = Instance.new("Frame")
+		statsRow.Size = UDim2.new(1, 0, 0, 38)
+		statsRow.BackgroundTransparency = 1
+		statsRow.LayoutOrder = 2
+		statsRow.Parent = rotCard
+
+		local function makeStatCol(caption: string, xScale: number): TextLabel
+			local col = Instance.new("Frame")
+			col.Size = UDim2.new(0.32, 0, 1, 0)
+			col.Position = UDim2.new(xScale, 0, 0, 0)
+			col.BackgroundTransparency = 1
+			col.Parent = statsRow
+
+			local bar = Instance.new("Frame")
+			bar.Size = UDim2.new(0, 2, 0.72, 0)
+			bar.Position = UDim2.new(0, 0, 0.14, 0)
+			bar.BackgroundColor3 = accent
+			bar.BorderSizePixel = 0
+			bar.Parent = col
+
+			local cap = Instance.new("TextLabel")
+			cap.Size = UDim2.new(1, -8, 0, 14)
+			cap.Position = UDim2.new(0, 8, 0, 2)
+			cap.BackgroundTransparency = 1
+			cap.Text = caption
+			cap.TextColor3 = mutedCol
+			cap.Font = Enum.Font.GothamBold
+			cap.TextSize = 9
+			cap.TextXAlignment = Enum.TextXAlignment.Left
+			cap.Parent = col
+
+			local val = Instance.new("TextLabel")
+			val.Size = UDim2.new(1, -8, 0, 18)
+			val.Position = UDim2.new(0, 8, 0, 16)
+			val.BackgroundTransparency = 1
+			val.Text = "--"
+			val.TextColor3 = textCol
+			val.Font = Enum.Font.GothamBold
+			val.TextSize = 12
+			val.TextXAlignment = Enum.TextXAlignment.Left
+			val.Parent = col
+			return val
+		end
+
+		curValLbl = makeStatCol("HIỆN TẠI", 0)
+		afterValLbl = makeStatCol("ĐỔI SAU", 0.34)
+		nextValLbl = makeStatCol("TIẾP THEO", 0.68)
+
+		makeToggle("Xoay vòng ưu tiên", function()
+			return state.priorityRotateEnabled == true
+		end, function(v)
+			if v then
+				startRotation()
+			else
+				stopRotation()
+			end
+		end, 3, rotCard)
+
+		local function makeCycleRow(labelText: string, options: { string }, getVal: () -> string, setVal: (string) -> (), order: number)
+			local r = Instance.new("Frame")
+			r.Size = UDim2.new(1, 0, 0, 28)
+			r.BackgroundTransparency = 1
+			r.LayoutOrder = order
+			r.Parent = rotCard
+
+			local t = Instance.new("TextLabel")
+			t.Size = UDim2.new(0.46, 0, 1, 0)
+			t.BackgroundTransparency = 1
+			t.Text = labelText
+			t.TextColor3 = textCol
+			t.Font = Enum.Font.GothamMedium
+			t.TextSize = 12
+			t.TextXAlignment = Enum.TextXAlignment.Left
+			t.Parent = r
+
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.new(0.52, 0, 1, 0)
+			btn.Position = UDim2.new(0.48, 0, 0, 0)
+			btn.BackgroundColor3 = bgBtn
+			btn.BorderSizePixel = 0
+			btn.TextColor3 = textCol
+			btn.Font = Enum.Font.GothamMedium
+			btn.TextSize = 11
+			btn.Text = getVal() .. "  ▾"
+			btn.Parent = r
+			local c = Instance.new("UICorner")
+			c.CornerRadius = UDim.new(0, 6)
+			c.Parent = btn
+
+			btn.MouseButton1Click:Connect(function()
+				local cur = getVal()
+				local idx = 1
+				for i, opt in ipairs(options) do
+					if opt == cur then
+						idx = i
+						break
+					end
+				end
+				local nxt = options[(idx % #options) + 1]
+				setVal(nxt)
+				btn.Text = nxt .. "  ▾"
+			end)
+		end
+
+		makeCycleRow(
+			"Xoay vòng giữa",
+			{ "Throw + Train", "Chỉ Throw", "Chỉ Train" },
+			function() return state.priorityRotateMode end,
+			function(v) state.priorityRotateMode = v end,
+			4
+		)
+
+		makeCycleRow(
+			"Chuyển",
+			{ "Hẹn giờ", "Mỗi ngày" },
+			function() return state.prioritySwitchMode end,
+			function(v) state.prioritySwitchMode = v end,
+			5
+		)
+
+		local function makeMinuteRow(labelText: string, getMin: () -> number, setMin: (number) -> (), order: number)
+			local r = Instance.new("Frame")
+			r.Size = UDim2.new(1, 0, 0, 28)
+			r.BackgroundTransparency = 1
+			r.LayoutOrder = order
+			r.Parent = rotCard
+
+			local t = Instance.new("TextLabel")
+			t.Size = UDim2.new(0.50, 0, 1, 0)
+			t.BackgroundTransparency = 1
+			t.Text = labelText
+			t.TextColor3 = textCol
+			t.Font = Enum.Font.GothamMedium
+			t.TextSize = 12
+			t.TextXAlignment = Enum.TextXAlignment.Left
+			t.Parent = r
+
+			local function makeMiniBtn(txt: string, xScale: number, wScale: number, delta: number?)
+				local b = Instance.new("TextButton")
+				b.Size = UDim2.new(wScale, 0, 1, 0)
+				b.Position = UDim2.new(xScale, 0, 0, 0)
+				b.BackgroundColor3 = bgBtn
+				b.BorderSizePixel = 0
+				b.Text = txt
+				b.TextColor3 = textCol
+				b.Font = Enum.Font.GothamMedium
+				b.TextSize = 11
+				b.Parent = r
+				local c = Instance.new("UICorner")
+				c.CornerRadius = UDim.new(0, 6)
+				c.Parent = b
+				return b
+			end
+
+			local minusBtn = makeMiniBtn("-", 0.52, 0.12, -1)
+			local valBtn = makeMiniBtn(string.format("%d min", getMin()), 0.66, 0.20, nil)
+			local plusBtn = makeMiniBtn("+", 0.88, 0.12, 1)
+
+			minusBtn.MouseButton1Click:Connect(function()
+				local nv = math.max(1, getMin() - 1)
+				setMin(nv)
+				valBtn.Text = string.format("%d min", nv)
+			end)
+			plusBtn.MouseButton1Click:Connect(function()
+				local nv = math.min(60, getMin() + 1)
+				setMin(nv)
+				valBtn.Text = string.format("%d min", nv)
+			end)
+		end
+
+		makeMinuteRow(
+			"Số phút Throw",
+			function() return tonumber(state.priorityThrowMinutes) or 5 end,
+			function(v) state.priorityThrowMinutes = v end,
+			6
+		)
+		makeMinuteRow(
+			"Số phút Train",
+			function() return tonumber(state.priorityTrainMinutes) or 5 end,
+			function(v) state.priorityTrainMinutes = v end,
+			7
+		)
+
 		table.insert(connections, localPlayer:GetAttributeChangedSignal("ThrowPhase"):Connect(function()
 			if repaintThrowFn then
 				repaintThrowFn()
@@ -744,6 +1152,7 @@ function ThrowTab.mount(deps: MountDeps)
 	end
 
 	local function destroy()
+		stopRotation()
 		stop()
 		for _, conn in ipairs(connections) do
 			conn:Disconnect()
@@ -755,12 +1164,21 @@ function ThrowTab.mount(deps: MountDeps)
 	return {
 		start = start,
 		stop = stop,
+		startRotation = startRotation,
+		stopRotation = stopRotation,
 		toggleAutoThrow = function(enabled: boolean)
 			if enabled then
 				start()
 			else
 				stop()
 			end
+		end,
+		setAutoPerfectCharge = function(enabled: boolean)
+			state.autoPerfectCharge = enabled
+		end,
+		setPerfectChargeSec = function(sec: number)
+			state.perfectChargeSec = sec
+			refreshHoldLabel()
 		end,
 		setAutoCrackReveal = function(enabled: boolean)
 			state.autoCrackReveal = enabled
